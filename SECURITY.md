@@ -4,10 +4,9 @@
 
 | Version | File | Status |
 |---|---|---|
-| V12.1 | `HELIX_V12_1.py` | Supported |
-| V12.0 | `HELIX_V12.py` | Historical, not supported |
-| V11.12, V10.6 | `legacy/` | Archived, not supported |
-| V5.2, V4 | `legacy/` | Detection engines, archived, not supported |
+| V11.12 | `HELIX_V11_12_honest.py` | Supported |
+| V10.6 | `HELIX_V10.6.py` | Supported |
+| V5.2, V4 | `engines/` | Archived, not supported |
 
 ## Reporting a vulnerability
 
@@ -49,9 +48,8 @@ of the security boundary. Protect the host and the runtime directory accordingly
 - Never commit `.env`, `config.json`, `helix_session.key`, `*.db`, `*.log`, or generated JSON
   evidence files.
 - Set Telegram and MQTT credentials through environment variables.
-- Earlier V12, V11, and V10 development files contained an embedded Telegram bot token. This
-  release removes it from both V12 files and from the legacy archive. If you used an earlier build,
-  revoke the token with BotFather and issue a new one.
+- Earlier V11 and V10 development files contained an embedded Telegram bot token. This release
+  removes it from both full applications.
 - If a secret is exposed, rotate it immediately. Removing it from the current commit is not enough;
   it remains in Git history and in any copies.
 

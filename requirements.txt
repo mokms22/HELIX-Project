@@ -1,4 +1,4 @@
-# HELIX V12 runtime dependencies
+# HELIX V11/V10 legacy release runtime dependencies
 # Python 3.10 - 3.12 is recommended (MediaPipe packaging constraint).
 
 # Core computer vision and numerical stack

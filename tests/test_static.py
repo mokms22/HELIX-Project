@@ -1,4 +1,4 @@
-"""Dependency-free static checks for the HELIX V12 and legacy sources.
+"""Dependency-free static checks for the HELIX V11/V10 legacy sources.
 
 These tests do not import the application (which would require a camera,
 MediaPipe, OpenCV, and the rest of the runtime stack). They parse the source
@@ -15,18 +15,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APPS = {
-    "V12.0": ROOT / "HELIX_V12.py",
-    "V12.1": ROOT / "HELIX_V12_1.py",
+    "V11.12": ROOT / "HELIX_V11_12_honest.py",
+    "V10.6": ROOT / "HELIX_V10.6.py",
 }
-LEGACY_APPS = {
-    "V11.12": ROOT / "legacy" / "HELIX_V11_12_honest.py",
-    "V10.6": ROOT / "legacy" / "HELIX_V10.6.py",
+ENGINES = {
+    "V5.2": ROOT / "engines" / "HELIX_Detection_Engine_V5_2.py",
+    "V4": ROOT / "engines" / "HELIX_Detection_Engine_V4.py",
 }
-LEGACY_ENGINES = {
-    "V5.2": ROOT / "legacy" / "HELIX_Detection_Engine_V5_2.py",
-    "V4": ROOT / "legacy" / "HELIX_Detection_Engine_V4.py",
-}
-ALL_SOURCES = {**APPS, **LEGACY_APPS, **LEGACY_ENGINES}
+ALL_SOURCES = {**APPS, **ENGINES}
 
 # A Telegram bot token looks like "<digits>:<long secret>". We only match the
 # shape, never a real credential, so this test file stays clean too.
@@ -59,6 +55,11 @@ class TestHelixSources(unittest.TestCase):
             with self.subTest(version=version):
                 self.assertTrue(path.is_file(), f"missing {path}")
 
+    def test_v12_files_are_not_in_release(self) -> None:
+        for legacy in ("HELIX_V12.py", "HELIX_V12_1.py"):
+            with self.subTest(file=legacy):
+                self.assertFalse((ROOT / legacy).exists(), f"{legacy} must not be in this release")
+
     def test_sources_compile(self) -> None:
         for version, path in ALL_SOURCES.items():
             with self.subTest(version=version):
@@ -66,7 +67,7 @@ class TestHelixSources(unittest.TestCase):
 
     def test_output_process_is_restored(self) -> None:
         """Regression test for the missing class header in the original files."""
-        for version, path in {**APPS, **LEGACY_APPS}.items():
+        for version, path in APPS.items():
             with self.subTest(version=version):
                 tree = parse_app(path)
                 top = classes(tree)
@@ -77,7 +78,7 @@ class TestHelixSources(unittest.TestCase):
                 self.assertIn("run", output_methods)
 
     def test_control_process_keeps_its_runtime(self) -> None:
-        for version, path in {**APPS, **LEGACY_APPS}.items():
+        for version, path in APPS.items():
             with self.subTest(version=version):
                 tree = parse_app(path)
                 control = classes(tree)["ControlProcess"]
@@ -116,7 +117,7 @@ class TestHelixSources(unittest.TestCase):
                 )
 
     def test_telegram_is_environment_only(self) -> None:
-        for version, path in {**APPS, **LEGACY_APPS}.items():
+        for version, path in APPS.items():
             with self.subTest(version=version):
                 source = path.read_text(encoding="utf-8")
                 self.assertIn("TELEGRAM_BOT_TOKEN", source)
@@ -124,26 +125,24 @@ class TestHelixSources(unittest.TestCase):
                 self.assertNotIn("using fallback Telegram token", source)
 
     def test_model_directory_is_searched(self) -> None:
-        for version, path in {**APPS, **LEGACY_APPS}.items():
+        for version, path in APPS.items():
             with self.subTest(version=version):
                 source = path.read_text(encoding="utf-8")
                 self.assertIn("face_landmarker.task", source)
                 self.assertIn('"models"', source)
 
-    def test_legacy_engines_define_detection_engine(self) -> None:
-        for version, path in LEGACY_ENGINES.items():
+    def test_engines_define_detection_engine(self) -> None:
+        for version, path in ENGINES.items():
             with self.subTest(version=version):
                 tree = parse_app(path)
                 self.assertIn("DetectionEngine", classes(tree))
 
     def test_version_metadata(self) -> None:
         expected = {
-            "V12.0": '"V12"',
-            "V12.1": '"V12.1"',
             "V11.12": '"V11.12"',
             "V10.6": '"V10.6"',
         }
-        for version, path in {**APPS, **LEGACY_APPS}.items():
+        for version, path in APPS.items():
             with self.subTest(version=version):
                 source = path.read_text(encoding="utf-8")
                 self.assertIn(
