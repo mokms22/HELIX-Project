@@ -13,6 +13,13 @@
 #   [7] SecureControlGateway   — Command authentication, Fail-Safe-by-Default
 #   [8] ISO21434Logger         — Automotive cybersecurity compliance audit log (ISO/SAE 21434)
 
+# ── CPU thread caps (set before heavy imports) ──────────────────────────
+import os as _os
+_os.environ.setdefault('OMP_NUM_THREADS', '1')
+_os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+_os.environ.setdefault('MKL_NUM_THREADS', '1')
+_os.environ.setdefault('NUMEXPR_NUM_THREADS', '1')
+
 import cv2
 import time
 import threading
@@ -5107,7 +5114,7 @@ class DrowsinessDetectionApp:
         
         # Thread pool for performance (Telegram in main process)
         self.telegram_executor = ThreadPoolExecutor(
-            max_workers=max(1, int(self.config.thread_pool_size)),
+            max_workers=max(1, min(int(self.config.thread_pool_size), 2)),
             thread_name_prefix="telegram"
         )
         # Serialize asyncio Telegram calls that reuse the same bot instance.

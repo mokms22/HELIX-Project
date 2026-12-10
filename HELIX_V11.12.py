@@ -279,6 +279,13 @@
 #             Hysteresis band [60, 75] prevents oscillation at the boundary.
 #             shared_brightness exposed for future UI/logging use.
 
+# ── CPU thread caps (set before heavy imports) ──────────────────────────
+import os as _os
+_os.environ.setdefault('OMP_NUM_THREADS', '1')
+_os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+_os.environ.setdefault('MKL_NUM_THREADS', '1')
+_os.environ.setdefault('NUMEXPR_NUM_THREADS', '1')
+
 import cv2
 import time
 import threading
@@ -6933,7 +6940,7 @@ class DrowsinessDetectionApp:
         self._iot_latest_worker_start_ts = None
         self._iot_latest_source = 'auto_stage5'
         
-        _telegram_workers = max(1, int(self.config.thread_pool_size))
+        _telegram_workers = max(1, min(int(self.config.thread_pool_size), 2))
 
         # Thread pool for performance (Telegram in main process)
         self.telegram_executor = ThreadPoolExecutor(
