@@ -18,7 +18,7 @@
 |---|---|---|---|
 | `HELIX_V11.12.py` | V11.12 | **Recommended** | Full application, latest V11 build. |
 | `HELIX_V10.6.py` | V10.6 | Supported | Full application, last V10 build. |
-| `engines/` | V5.2, V4 | Detection engines | Standalone detection engines. |
+| `engines/` | V5.2, V4, Fuzzy | Detection engines | Standalone engines + Fuzzy classifier. |
 
 Run only one full application at a time. The detection engines can be imported or run separately.
 
@@ -405,6 +405,7 @@ HELIX-V11/
 ├── HELIX_V11.12.py    # V11.12 — recommended full application
 ├── HELIX_V10.6.py            # V10.6 — full application (historical)
 ├── engines/
+│   ├── FuzzyDrowsinessClassifier.py
 │   ├── HELIX_Detection_Engine_V5_2.py
 │   └── HELIX_Detection_Engine_V4.py
 ├── models/
