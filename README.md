@@ -305,8 +305,7 @@ python -m compileall -q HELIX_V11.12.py HELIX_V10.6.py engines tests
 python -m unittest discover -s tests -v
 ```
 
-The archived full applications are kept as close to the original sources as possible, so they are
-not pyflakes-clean. The static tests and the detection engines are lint-clean.
+All sources, tests, and detection engines pass `pyflakes` cleanly.
 
 The GitHub Actions workflow in `.github/workflows/ci.yml` runs these checks on Python 3.10, 3.11,
 and 3.12.

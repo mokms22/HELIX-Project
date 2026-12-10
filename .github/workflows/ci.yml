@@ -37,6 +37,10 @@ jobs:
         run: |
           python -m compileall -q HELIX_V11.12.py HELIX_V10.6.py engines tests
 
+      - name: Lint
+        run: |
+          python -m pyflakes HELIX_V11.12.py HELIX_V10.6.py engines tests
+
       - name: Run static tests
         run: |
           python -m unittest discover -s tests -v

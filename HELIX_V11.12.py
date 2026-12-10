@@ -285,8 +285,7 @@ import threading
 import multiprocessing
 import numpy as np
 import json
-from datetime import datetime, timedelta, timezone  # [FIX-12] merged; was split across two lines
-from scipy.spatial import distance as dist
+from datetime import datetime, timezone  # [FIX-12] merged; was split across two lines
 import asyncio
 import os
 import shutil
@@ -296,12 +295,10 @@ import platform
 from collections import deque
 from dataclasses import dataclass, asdict, field  # [FIX-14] added field
 from typing import Dict, List, Optional, Tuple, Any
-from pathlib import Path
 import warnings
 warnings.filterwarnings('ignore', category=DeprecationWarning)  # [FIX-13] scoped; was silencing ALL warnings
 import hashlib
 import hmac as _hmac  # [FIX-12] single canonical alias; was imported twice (hmac + hmac as _hmac)
-import struct
 import base64
 import secrets
 import ssl as _ssl
@@ -388,8 +385,7 @@ import queue
 # Enhanced imports with fallbacks
 try:
     import tkinter as tk
-    from tkinter import ttk, messagebox, simpledialog
-    import tkinter.font as tkFont
+    from tkinter import ttk, messagebox
     TK_AVAILABLE = True
 except ImportError:
     TK_AVAILABLE = False
@@ -411,11 +407,7 @@ except ImportError:
     InputMediaPhoto = None
     TELEGRAM_AVAILABLE = False
 
-try:
-    import geocoder
-    GPS_AVAILABLE = True
-except ImportError:
-    GPS_AVAILABLE = False
+GPS_AVAILABLE = False
 
 try:
     from reportlab.lib.pagesizes import letter
@@ -474,7 +466,6 @@ try:
             def __init__(self, max_num_faces=1, refine_landmarks=True, 
                         min_detection_confidence=0.5, min_tracking_confidence=0.5):
                 # Use the new tasks API
-                from mediapipe.tasks import python
                 from mediapipe.tasks.python import vision
                 from mediapipe.tasks.python.core import base_options as base_options_module
                 
@@ -2599,8 +2590,6 @@ def extract_calibration_samples(
     Returns:
         (ears, mars, pitches) — three equal-length lists, or None on failure.
     """
-    from pathlib import Path
-
     config = config or SystemConfig()
     cap    = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
@@ -7409,7 +7398,6 @@ class DrowsinessDetectionApp:
         params = self._get_ieee_proxy_eval_params(fps=fps)
         trigger_on = float(params['trigger_on'])
         reset_off = float(params['reset_off'])
-        fps_basis = float(params['fps_basis'])
         recovery_exclusion_frames = int(params['recovery_exclusion_frames'])
         tolerance_frames = int(params['tolerance_frames'])
         merge_gap_frames = int(params['merge_gap_frames'])
@@ -8856,32 +8844,9 @@ class DrowsinessDetectionApp:
 
             false_alarm_prevented = int(self.kalman_stats.get('false_alarm_prevented', 0))
             risk_transitions = int(self.kalman_stats.get('risk_transitions', 0))
-            estimated_fpr = 0.0
-            if (total_triggers + false_alarm_prevented) > 0:
-                estimated_fpr = (false_alarm_prevented / (total_triggers + false_alarm_prevented)) * 100.0
-            fpr_display = f"{estimated_fpr:.1f}%"
             proxy_metrics = self._estimate_proxy_metric_displays(raw_score.tolist(), score.tolist(), fps=self.current_fps)
-            recall_display = proxy_metrics['recall']
-            accuracy_display = proxy_metrics['accuracy']
-            f1_display = proxy_metrics['f1']
-            event_precision_display = proxy_metrics.get('event_precision', 'N/A')
-            tp_eval = int(proxy_metrics.get('tp', 0) or 0)
-            tn_eval = int(proxy_metrics.get('tn', 0) or 0)
-            fp_eval = int(proxy_metrics.get('fp', 0) or 0)
-            fn_eval = int(proxy_metrics.get('fn', 0) or 0)
-            valid_frames = int(proxy_metrics.get('valid_frames', 0) or 0)
-            total_frames = int(proxy_metrics.get('total_frames', len(data)) or len(data))
-            excluded_frames = int(proxy_metrics.get('excluded_frames', 0) or 0)
-            actual_events = int(proxy_metrics.get('actual_events', 0) or 0)
-            pred_events = int(proxy_metrics.get('pred_events', 0) or 0)
-            matched_actual_events = int(proxy_metrics.get('matched_actual_events', 0) or 0)
-            matched_pred_events = int(proxy_metrics.get('matched_pred_events', 0) or 0)
             trigger_on_eval = float(proxy_metrics.get('trigger_on', getattr(self.config, 'score_trigger_threshold', 75.0)))
             reset_off_eval = float(proxy_metrics.get('reset_off', getattr(self.config, 'score_reset_threshold', 60.0)))
-            exclusion_sec = float(proxy_metrics.get('recovery_exclusion_sec', 2.0))
-            tolerance_sec = float(proxy_metrics.get('tolerance_sec', 0.3))
-            merge_sec = float(proxy_metrics.get('merge_gap_sec', 0.4))
-            min_event_sec = float(proxy_metrics.get('min_event_sec', 0.4))
 
             # ── Real alarm thresholds from ControlProcess ──────────────────────
             h_pts = max(0, int(getattr(self.config, 'risk_hysteresis_points', 10)))
@@ -9272,7 +9237,6 @@ class DrowsinessDetectionApp:
                 smoothed_scores = list(smoothed_scores_seq)[-100:] if smoothed_scores_seq else []
                 
                 total_alerts = len(self.session.alerts_triggered)
-                false_alarms_prevented = stats['false_alarm_prevented']
                 
                 if raw_scores and smoothed_scores:
                     avg_raw = sum(raw_scores) / len(raw_scores)
@@ -9674,10 +9638,10 @@ This is an AI-verified EMERGENCY situation."""
                         result_iot, iot_caption = self.generate_iot_latency_emergency_report()
                         iot_paths = result_iot if isinstance(result_iot, list) else ([result_iot] if result_iot else [])
                         captions_iot = [
-                            f"📡 IoT Latency — Trend across SOS Events",
-                            f"📡 IoT Latency — Latest Event Breakdown",
-                            f"📡 IoT Latency — Distribution",
-                            f"📡 IoT Latency — Summary Table",
+                            "📡 IoT Latency — Trend across SOS Events",
+                            "📡 IoT Latency — Latest Event Breakdown",
+                            "📡 IoT Latency — Distribution",
+                            "📡 IoT Latency — Summary Table",
                         ]
                         for i, ip in enumerate(iot_paths):
                             if ip and os.path.exists(ip):
@@ -10297,7 +10261,6 @@ This is an AI-verified EMERGENCY situation."""
                     h_img, w_img = display.shape[:2]
                     
                     # Create overlay for glowing effects
-                    overlay = display.copy()
                     glow_layer = np.zeros_like(display)
                     
                     # Get tesselation connections
