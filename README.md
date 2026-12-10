@@ -77,7 +77,7 @@ and disabled unless explicitly configured.
 ### Runtime and performance
 
 - **Multi-process pipeline** with bounded queues and back-pressure (`put_latest` drop-oldest).
-- **Hardware-class detection** (low-end / mid-range / high-end) with adaptive profiles.
+- **Default maximum-performance profile** (high-end: 640 px / 60 fps, real-time) with optional adaptive downgrade.
 - **Bounded in-memory histories** (deques) to prevent long-session memory growth.
 
 ### Security and audit
@@ -349,9 +349,10 @@ export HELIX_MODEL_DIR=/absolute/path/to/models
 
 ### Low FPS
 
-- Let the adaptive profile settle; it needs a few seconds of telemetry.
-- Lower `resize_width` and `max_fps` in `config.json`.
-- Close browser tabs and video applications.
+- By default the release uses the high-end (real-time) profile; adaptive downgrade is opt-in via
+  configuration.
+- If you need a lower load, close browser tabs and video applications, or enable the adaptive
+  downgrade in configuration.
 
 ---
 

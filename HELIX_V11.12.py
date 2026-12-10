@@ -279,13 +279,6 @@
 #             Hysteresis band [60, 75] prevents oscillation at the boundary.
 #             shared_brightness exposed for future UI/logging use.
 
-# ── CPU thread caps (set before heavy imports) ──────────────────────────
-import os as _os
-_os.environ.setdefault('OMP_NUM_THREADS', '1')
-_os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
-_os.environ.setdefault('MKL_NUM_THREADS', '1')
-_os.environ.setdefault('NUMEXPR_NUM_THREADS', '1')
-
 import cv2
 import time
 import threading
@@ -6774,44 +6767,16 @@ class DrowsinessDetectionApp:
         print(f"\n[HW-DETECT] hardware_class={_hw_class} "
               f"(logical_cpus={_hw_cpus}, RAM={_hw_ram_gb:.1f} GB)")
 
-        if _hw_class == "low_end":
-            # i3 7th gen / Celeron / ≤4 logical CPUs or <6 GB RAM
-            # Start at low_end profile (416×234 MediaPipe, 640×360 camera, 24 fps display).
-            # Adaptive manager is ON so it can drop to efficiency/survival under pressure.
-            self.config.adaptive_performance_enabled = True
-            self.config.adaptive_profile             = "low_end"
-            self.config.max_fps                      = 24
-            self.config.thread_pool_size             = 1   # [FIX-20] 1 Telegram worker avoids contention
-            self.config.frame_skip                   = 1
-            self.config.resize_width                 = 416  # MediaPipe sees 416-wide frames
-            self.config.adaptive_target_fps          = 20
-            self.config.adaptive_min_fps             = 10
-            self.config.adaptive_recovery_fps        = 14
-            self.config.adaptive_max_memory_mb       = 600
-            print("[HW-DETECT] → low_end profile applied (416px / 24 fps / adaptive ON)")
-        elif _hw_class == "mid_range":
-            # 5-8 logical CPUs or 6-12 GB RAM (e.g. i5 6th–8th gen)
-            self.config.adaptive_performance_enabled = True
-            self.config.adaptive_profile             = "balanced"
-            self.config.max_fps                      = 30
-            self.config.thread_pool_size             = max(2, int(self.config.thread_pool_size))
-            self.config.frame_skip                   = 1
-            self.config.resize_width                 = 480
-            self.config.adaptive_target_fps          = 25
-            self.config.adaptive_min_fps             = 12
-            self.config.adaptive_recovery_fps        = 18
-            self.config.adaptive_max_memory_mb       = 750
-            print("[HW-DETECT] → mid_range profile applied (480px / 30 fps / adaptive ON)")
-        else:
-            # high_end: ≥9 logical CPUs or >12 GB RAM (i7/i9, Ryzen 7+)
-            self.config.adaptive_performance_enabled = False  # no need — hardware is fast
-            self.config.adaptive_profile             = "high_end"
-            self.config.max_fps                      = max(60, int(self.config.max_fps))
-            self.config.thread_pool_size             = max(4, int(self.config.thread_pool_size))
-            self.config.frame_skip                   = 1
-            self.config.resize_width                 = max(640, int(self.config.resize_width))
-            self.config.adaptive_target_fps          = max(60, int(self.config.adaptive_target_fps))
-            print("[HW-DETECT] → high_end profile applied (640 px / 60 fps / adaptive OFF)")
+        # Default to the maximum-performance profile (high_end).
+        # [PERF] Real-time mode: 640px / 60 fps, no adaptive downgrade.
+        self.config.adaptive_performance_enabled = False  # no need — hardware is fast
+        self.config.adaptive_profile             = "high_end"
+        self.config.max_fps                      = max(60, int(self.config.max_fps))
+        self.config.thread_pool_size             = max(4, int(self.config.thread_pool_size))
+        self.config.frame_skip                   = 1
+        self.config.resize_width                 = max(640, int(self.config.resize_width))
+        self.config.adaptive_target_fps          = max(60, int(self.config.adaptive_target_fps))
+        print("[HW-DETECT] → high_end profile applied (640 px / 60 fps / adaptive OFF)")
         self.config.recovery_frames = 30  # Fast recovery: ~1s at 30 FPS
         self.config.recovery_response_seconds = 0.03  # Ultra-fast: ~1 frame at 30 FPS
         self.config.kalman_enabled = True
@@ -6940,7 +6905,7 @@ class DrowsinessDetectionApp:
         self._iot_latest_worker_start_ts = None
         self._iot_latest_source = 'auto_stage5'
         
-        _telegram_workers = max(1, min(int(self.config.thread_pool_size), 2))
+        _telegram_workers = max(1, int(self.config.thread_pool_size))
 
         # Thread pool for performance (Telegram in main process)
         self.telegram_executor = ThreadPoolExecutor(
