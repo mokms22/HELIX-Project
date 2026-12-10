@@ -47,11 +47,12 @@ Both V12.0 and V12.1 are included; V12.1 is the recommended file.
 
 ### Fixed
 
-- **Critical:** restored the missing `class OutputProcess:` declaration in both source files. In the
-  original files the `__init__` and `run` methods of `OutputProcess` were parsed as redefinitions
-  inside `ControlProcess`, leaving `OutputProcess` undefined and causing a startup `NameError`.
-- Removed embedded Telegram bot token and personal chat ID from both files. Telegram now requires
-  `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` from the environment.
+- **Critical:** restored the missing `class OutputProcess:` declaration in both V12 source files and
+  in the archived V11.12 build. In the original files the `__init__` and `run` methods of
+  `OutputProcess` were parsed as redefinitions inside `ControlProcess`, leaving `OutputProcess`
+  undefined and causing a startup `NameError`.
+- Removed embedded Telegram bot token and personal chat ID from both V12 files and from the legacy
+  archive. Telegram now requires `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` from the environment.
 - Added `models/` to the face-landmark model search candidates and corrected the offline
   instructions in the error message.
 - Removed dead assignments, unused imports, and unreachable blocks of unused proxy-metric variables.
@@ -60,6 +61,7 @@ Both V12.0 and V12.1 are included; V12.1 is the recommended file.
 ### Added
 
 - English README, MIT license, security policy, changelog, and architecture notes.
+- Sanitized legacy archive: V11.12, V10.6, V5.2, and V4, plus `docs/DOWNGRADE.md`.
 - `requirements.txt`, `requirements-dev.txt`, sample configuration, and environment template.
 - Static test suite and GitHub Actions CI (Python 3.10/3.11/3.12).
 - Model attribution note and `.gitignore` coverage for all runtime artifacts.
@@ -71,5 +73,7 @@ Both V12.0 and V12.1 are included; V12.1 is the recommended file.
 
 ## Earlier history
 
-The V10/V11 development history is documented in the header comments of the source files. It is
-retained for traceability but is not repeated here.
+Representative V10/V11 builds are included under `legacy/` for downgrade and reproducibility.
+Their development history is documented in the header comments of the source files and is not
+repeated here. Intermediate snapshots and conflict copies from the original workspace are not part
+of the release.

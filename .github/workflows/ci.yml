@@ -35,7 +35,7 @@ jobs:
 
       - name: Compile sources
         run: |
-          python -m compileall -q HELIX_V12.py HELIX_V12_1.py tests
+          python -m compileall -q HELIX_V12.py HELIX_V12_1.py legacy tests
 
       - name: Lint
         run: |

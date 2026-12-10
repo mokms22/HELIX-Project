@@ -14,14 +14,16 @@
 
 ## Release contents
 
-This repository contains the two V12 releases:
+This repository contains the two V12 releases plus a legacy archive for downgrades:
 
-| File | Version | Status | Notes |
+| Path | Version | Status | Notes |
 |---|---|---|---|
 | `HELIX_V12_1.py` | **V12.1** | **Recommended** | Adds phase-switched Kalman filtering. |
 | `HELIX_V12.py` | V12.0 | Historical | Original V12 detection upgrades. |
+| `legacy/` | V11.12, V10.6, V5.2, V4 | Archived | Downgrade path for V11 and below. See [docs/DOWNGRADE.md](docs/DOWNGRADE.md). |
 
-Both files are standalone applications; run only one at a time.
+The V12 files are standalone applications; run only one at a time. Legacy builds are unsupported
+archives and should run in a separate working directory.
 
 ---
 
@@ -40,6 +42,7 @@ Both files are standalone applications; run only one at a time.
 - [Troubleshooting](#troubleshooting)
 - [Security and privacy](#security-and-privacy)
 - [Known limitations](#known-limitations)
+- [Downgrading to V11 and below](#downgrading-to-v11-and-below)
 - [Project structure](#project-structure)
 - [Version history](#version-history)
 - [License](#license)
@@ -395,11 +398,11 @@ photos, GPS coordinates, and behavioural data.
 ## Testing
 
 The repository ships a lightweight, dependency-free static test suite. It verifies the source
-structure of **both** releases (including the restored `OutputProcess` class), compilation, and the
-absence of embedded Telegram credentials.
+structure of **both** V12 releases (including the restored `OutputProcess` class), compilation of
+the V12 and legacy files, and the absence of embedded Telegram credentials.
 
 ```bash
-python -m compileall -q HELIX_V12.py HELIX_V12_1.py tests
+python -m compileall -q HELIX_V12.py HELIX_V12_1.py legacy tests
 python -m unittest discover -s tests -v
 ```
 
@@ -520,10 +523,10 @@ folders can still break locking guarantees. Close other HELIX instances before s
 
 ### Secrets
 
-Earlier V12 files in the original development folder contained an embedded Telegram bot token.
-This release removes it. If you have ever run or shared an earlier V12 build, **revoke that token
-with BotFather and create a new one**. Never commit `.env`, `config.json`, bot tokens, MQTT
-credentials, or private keys.
+Earlier V12, V11, and V10 files in the original development folder contained an embedded Telegram
+bot token. This release removes it from the V12 sources and from the archived legacy builds. If you
+have ever run or shared an earlier build, **revoke that token with BotFather and create a new one**.
+Never commit `.env`, `config.json`, bot tokens, MQTT credentials, or private keys.
 
 ### Data handling
 
@@ -557,12 +560,45 @@ reporting process and scope.
 
 ---
 
+## Downgrading to V11 and below
+
+The `legacy/` folder keeps the latest build of each older line:
+
+| Target | File | Type |
+|---|---|---|
+| V11.12 | `legacy/HELIX_V11_12_honest.py` | Full application |
+| V10.6 | `legacy/HELIX_V10.6.py` | Full application |
+| V5.2 | `legacy/HELIX_Detection_Engine_V5_2.py` | Detection engine |
+| V4 | `legacy/HELIX_Detection_Engine_V4.py` | Detection engine |
+
+Run a legacy application from an **isolated working directory** so its databases, logs, and
+reports do not mix with V12 artifacts:
+
+```bash
+mkdir -p runtime-v11
+cd runtime-v11
+python ../legacy/HELIX_V11_12_honest.py
+```
+
+The archive removes embedded Telegram credentials, makes Telegram opt-in, and restores the missing
+`OutputProcess` class in V11.12. Detection logic is unchanged. Read
+[docs/DOWNGRADE.md](docs/DOWNGRADE.md) before switching versions: database schemas and report
+filenames are not guaranteed to be compatible across lines.
+
+---
+
 ## Project structure
 
 ```
 HELIX-V12/
 ├── HELIX_V12_1.py             # V12.1 — primary release
 ├── HELIX_V12.py               # V12.0 — historical release
+├── legacy/
+│   ├── HELIX_V11_12_honest.py # V11.12 — archived
+│   ├── HELIX_V10.6.py         # V10.6 — archived
+│   ├── HELIX_Detection_Engine_V5_2.py
+│   ├── HELIX_Detection_Engine_V4.py
+│   └── README.md
 ├── README.md
 ├── CHANGELOG.md
 ├── SECURITY.md
@@ -577,7 +613,8 @@ HELIX-V12/
 │   └── workflows/
 │       └── ci.yml
 ├── docs/
-│   └── ARCHITECTURE.md
+│   ├── ARCHITECTURE.md
+│   └── DOWNGRADE.md
 ├── models/
 │   ├── face_landmarker.task    # Offline MediaPipe model
 │   └── README.md
@@ -605,17 +642,18 @@ See [CHANGELOG.md](CHANGELOG.md) for the full list. The V12 line:
   - MPEG-inspired idle-skip,
   - reflex-closure suppression,
   - online MAR baseline adaptation.
+- **Legacy archive** — V11.12, V10.6, V5.2, and V4 for downgrade and reproducibility.
 
 ### Packaging fixes in this release
 
-- Restored the missing `class OutputProcess:` declaration in **both** files. In the original V12
-  files its methods were accidentally attached to `ControlProcess`, which made the pipeline fail at
-  startup with `NameError: name 'OutputProcess' is not defined`.
-- Removed embedded Telegram credentials and personal chat IDs; configuration is now
-  environment-only.
+- Restored the missing `class OutputProcess:` declaration in **both** V12 files and in V11.12. In
+  the original files its methods were accidentally attached to `ControlProcess`, which made the
+  pipeline fail at startup with `NameError: name 'OutputProcess' is not defined`.
+- Removed embedded Telegram credentials and personal chat IDs from the V12 sources and the legacy
+  archive; configuration is now environment-only.
 - Added `models/` to the face-landmark model search path and corrected the offline instructions.
-- Removed dead assignments and unused imports; both sources now pass `pyflakes` cleanly.
-- Added a static test suite and GitHub Actions CI.
+- Removed dead assignments and unused imports; both V12 sources now pass `pyflakes` cleanly.
+- Added a static test suite, a downgrade guide, and GitHub Actions CI.
 
 ---
 
