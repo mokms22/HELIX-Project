@@ -1,0 +1,15 @@
+* text=auto
+
+# Binary model asset
+*.task binary
+*.pt binary
+*.onnx binary
+
+# Scripts and line endings
+*.sh text eol=lf
+*.bat text eol=crlf
+
+# Generated artifacts (defensive; also covered by .gitignore)
+*.db binary
+*.png binary
+*.pdf binary

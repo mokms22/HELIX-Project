@@ -1,0 +1,22 @@
+# HELIX V12 runtime dependencies
+# Python 3.10 - 3.12 is recommended (MediaPipe packaging constraint).
+
+# Core computer vision and numerical stack
+numpy>=1.24,<2.0
+opencv-python>=4.8,<5
+scipy>=1.10,<2
+mediapipe>=0.10.14,<0.11
+psutil>=5.9,<8
+
+# Mandatory authenticated encryption for the forensic audit trail
+cryptography>=42,<47
+
+# Reports and figures
+matplotlib>=3.7,<4
+reportlab>=4.0,<5
+
+# Optional integrations (HELIX degrades gracefully when they are absent)
+python-telegram-bot>=21.0,<23
+pyttsx3>=2.90,<3
+geocoder>=1.38,<2
+paho-mqtt>=2.0,<3

@@ -1,0 +1,145 @@
+# HELIX V12 — Architecture Notes
+
+This document describes the runtime structure shared by `HELIX_V12.py` (V12.0) and
+`HELIX_V12_1.py` (V12.1). It is intentionally implementation-oriented: it explains which component
+owns each decision and where the timing/security boundaries are.
+
+## 1. Process model
+
+HELIX uses Python's `multiprocessing` with the `spawn` start method where available. This keeps
+MediaPipe/OpenCV state out of the parent process and makes the pipeline explicit.
+
+| Process | Type | Owns | Sends |
+|---|---|---|---|
+| Capture | `multiprocessing.Process` | Camera, preprocessing, brightness EMA, frame-skip, feedback gate | `FramePacket` |
+| Detection | `multiprocessing.Process` | MediaPipe, EAR/MAR/head pose, yawn model, calibration | `DetectionPacket` |
+| Security | `multiprocessing.Process` | Sandbox verify, sensor auth, liveness, ACLSE, audit hooks | `SecurityPacket` |
+| Control | `multiprocessing.Process` | Kalman filter, hysteresis, stage escalation/recovery | `ControlPacket` |
+| Output | Main-process runtime object (`OutputProcess`) | Display, alarms/TTS, SQLite, reports, Telegram | `FeedbackToken` |
+
+`OutputProcess` is deliberately not a separate OS process: OpenCV's HighGUI window and Tk (if
+enabled) must live in the main thread. It is a normal class instantiated by
+`DrowsinessDetectionApp.run()`.
+
+### Queue topology
+
+```
+capture_queue   (maxsize=2)  Capture   -> Detection
+detection_queue (maxsize=2)  Detection -> Security
+security_queue  (maxsize=2)  Security  -> Control
+control_queue   (maxsize=2)  Control   -> Output
+feedback_queue  (maxsize=4)  Output    -> Capture
+```
+
+`put_latest()` implements drop-oldest back-pressure: a slow consumer never blocks the producer
+indefinitely. The pipeline is therefore lossy under overload by design; the newest frame is always
+preferred over a stale one.
+
+## 2. Frame lifecycle
+
+1. **Capture**
+   - Reads a camera frame.
+   - Applies resize and CLAHE preprocessing.
+   - Computes a subsampled brightness EMA.
+   - Waits for a valid `FeedbackToken` (unless the 2 s safety timeout fires).
+   - Emits `FramePacket`.
+
+2. **Detection**
+   - Converts to RGB, runs MediaPipe Face Landmarker.
+   - Computes EAR, MAR, and head pose.
+   - Applies temporal windows, yawn-confidence fusion, calibration data, idle-skip caching, and
+     reflex-closure suppression.
+   - Emits `DetectionMetrics` inside `DetectionPacket`, signed with the session HMAC key.
+
+3. **Security**
+   - Verifies the incoming packet HMAC and type.
+   - Runs sensor-authentication plausibility checks.
+   - Runs liveness heuristics.
+   - Updates ACLSE state from threat signals.
+   - Writes audit/black-box/profile records at the configured rate.
+   - Emits `SecurityPacket`, re-signed for the next boundary.
+
+4. **Control**
+   - Verifies the incoming packet HMAC.
+   - Smooths the raw score:
+     - V12.0: `ScalarKalmanFilter`.
+     - V12.1: scalar filter before calibration; `AdaptiveKalmanFilter` afterwards.
+   - Applies risk hysteresis, frame-weighted escalation, and recovery logic.
+   - Emits `ControlPacket` with the current stage and alarm commands.
+
+5. **Output**
+   - Verifies the incoming packet HMAC.
+   - Renders the camera overlay (or console output).
+   - Updates SQLite/logs and alarm/TTS state.
+   - Sends a signed `FeedbackToken` back to Capture.
+   - Optionally dispatches Telegram reports on Stage-5 SOS and session end.
+
+## 3. Kalman architecture
+
+### V12.0
+
+`ScalarKalmanFilter` with fixed `Q = kalman_process_noise` and `R = kalman_measurement_noise`.
+Suitable for stable population thresholds, but slow to react to a sudden physiological transition.
+
+### V12.1
+
+Phase 1 (scalar) remains active until the detection confidence crosses the calibration gate
+(`confidence > 0.91`). At the switch:
+
+- `_sync_from()` copies the scalar estimate and covariance into the adaptive filter.
+- The phase is one-way for the session.
+- `AdaptiveKalmanFilter` then adjusts:
+  - **R** from confidence², with a darkness penalty.
+  - **Q** from Sage–Husa innovation statistics (forgetting factor 0.98).
+  - **Q** with a transition boost derived from the innovation standard deviation.
+
+The phase switch is logged with the frame index for later analysis.
+
+## 4. Alarm state machine
+
+Drowsiness is accumulated in frame-weighted units so that the same configuration behaves
+consistently at 12/24/30/60 FPS.
+
+- `awake_signal` reduces `drowsy_frames` and increases `alert_frames`.
+- Drowsy states increase `drowsy_frames`; post-recovery monitoring doubles the increment for 10 s.
+- Stage thresholds are `stage_1_frames` … `stage_5_frames`.
+- Recovery requires a short alert window (`recovery_response_seconds`) and resets the risk state to
+  `low` to avoid forcing a four-level descent.
+- Manual SOS bypasses accumulation and forces the Stage-5 path.
+
+## 5. Security boundaries
+
+The HMAC layer protects **integrity** between local components:
+
+- A per-session 32-byte key is generated in the parent before any process starts.
+- Each boundary signs a canonical string of safety-critical fields (frame ID, timestamp, EAR, MAR,
+  score, tilt, stage). Pixel data is intentionally excluded for performance.
+- `hmac.compare_digest()` is used for verification.
+- The feedback token closes the loop and makes unsolicited frame injection harder.
+
+The forensic layer protects **confidentiality and tamper evidence at rest**:
+
+- AES-256-GCM records in `helix_forensic_audit.log`.
+- SHA-256 integrity snapshots in `helix_db_integrity.json`.
+- A local hash chain in `helix_blackbox.db` for incident records.
+
+Neither layer provides network zero-trust, remote attestation, or protection against a compromised
+host. See `SECURITY.md`.
+
+## 6. Performance model
+
+- `AdaptivePerformanceManager` profiles:
+  `high_end → balanced → low_end → efficiency → survival`.
+- Profiles change frame skip, processing width, camera resolution, display FPS, overlay detail, and
+  metrics log interval.
+- Startup grace and post-downgrade cooldown prevent oscillation.
+- CPU affinity hints are applied on supported platforms.
+- Long-session memory is bounded with deques for metrics, alert history, and behavioural windows.
+
+## 7. Failure behaviour
+
+- A camera that never delivers a first frame sets a startup error and exits cleanly.
+- A stalled output layer opens the feedback gate after 2 s, prioritising driver visibility over
+  strict loop integrity.
+- Security-blocked packets never advance or suppress an alarm; the last stage is held.
+- Optional integrations fail closed (Telegram/MQTT disabled) or degrade to local logging.

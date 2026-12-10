@@ -1,0 +1,2 @@
+# Development and CI-only dependencies
+pyflakes>=3.0,<5

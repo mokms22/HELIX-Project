@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local configuration and secrets
+.env
+config.json
+helix_session.key
+
+# Runtime databases (including SQLite WAL/SHM files)
+*.db
+*.db-wal
+*.db-shm
+
+# Logs and audit output
+*.log
+*.jsonl
+driver_aware_system_log.txt
+driver_metrics_all.txt
+helix_db_integrity.json
+helix_custody_*.json
+helix_evidence_*.json
+final_session_summary_*.txt
+
+# Generated figures and reports
+ieee_*.png
+*.pdf
+telegram_local_storage/
+
+# Platform noise
+.DS_Store
+Thumbs.db
+desktop.ini
