@@ -16,7 +16,7 @@
 
 | Path | Version | Status | Notes |
 |---|---|---|---|
-| `HELIX_V11_12_honest.py` | V11.12 | **Recommended** | Full application, latest V11 build. |
+| `HELIX_V11.12.py` | V11.12 | **Recommended** | Full application, latest V11 build. |
 | `HELIX_V10.6.py` | V10.6 | Supported | Full application, last V10 build. |
 | `engines/` | V5.2, V4 | Detection engines | Standalone detection engines. |
 
@@ -205,7 +205,7 @@ curl -L -o models/face_landmarker.task \
 Recommended (V11.12):
 
 ```bash
-python HELIX_V11_12_honest.py
+python HELIX_V11.12.py
 ```
 
 Historical alternative (V10.6):
@@ -301,7 +301,7 @@ class structure (including the restored `OutputProcess` in the full applications
 of embedded Telegram credentials.
 
 ```bash
-python -m compileall -q HELIX_V11_12_honest.py HELIX_V10.6.py engines tests
+python -m compileall -q HELIX_V11.12.py HELIX_V10.6.py engines tests
 python -m unittest discover -s tests -v
 ```
 
@@ -402,7 +402,7 @@ profiling.
 
 ```
 HELIX-V11/
-├── HELIX_V11_12_honest.py    # V11.12 — recommended full application
+├── HELIX_V11.12.py    # V11.12 — recommended full application
 ├── HELIX_V10.6.py            # V10.6 — full application (historical)
 ├── engines/
 │   ├── HELIX_Detection_Engine_V5_2.py

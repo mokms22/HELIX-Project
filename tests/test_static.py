@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APPS = {
-    "V11.12": ROOT / "HELIX_V11_12_honest.py",
+    "V11.12": ROOT / "HELIX_V11.12.py",
     "V10.6": ROOT / "HELIX_V10.6.py",
 }
 ENGINES = {

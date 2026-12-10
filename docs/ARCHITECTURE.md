@@ -1,6 +1,6 @@
 # HELIX V11 / V10 — Architecture Notes
 
-This document describes the runtime structure shared by `HELIX_V11_12_honest.py` (V11.12) and
+This document describes the runtime structure shared by `HELIX_V11.12.py` (V11.12) and
 `HELIX_V10.6.py` (V10.6). It is intentionally implementation-oriented: it explains which
 component owns each decision and where the timing/security boundaries are.
 

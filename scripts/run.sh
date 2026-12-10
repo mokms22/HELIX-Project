@@ -13,7 +13,7 @@ if [[ -f .env ]]; then
   set +a
 fi
 
-APP="${HELIX_APP:-HELIX_V11_12_honest.py}"
+APP="${HELIX_APP:-HELIX_V11.12.py}"
 PYTHON_BIN="${PYTHON:-python3}"
 
 exec "$PYTHON_BIN" "$APP" "$@"

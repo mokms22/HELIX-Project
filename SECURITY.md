@@ -4,7 +4,7 @@
 
 | Version | File | Status |
 |---|---|---|
-| V11.12 | `HELIX_V11_12_honest.py` | Supported |
+| V11.12 | `HELIX_V11.12.py` | Supported |
 | V10.6 | `HELIX_V10.6.py` | Supported |
 | V5.2, V4 | `engines/` | Archived, not supported |
 
