@@ -1,4 +1,4 @@
-# HELIX V11 (with V10.6)
+# HELIX Project
 
 **Real-time driver fatigue monitoring with DSP, multi-process safety pipeline, and an offline face-landmark model.**
 
