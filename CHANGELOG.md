@@ -14,6 +14,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   behavioural profiler, DB integrity hash snapshots.
 - `engines/FuzzyDrowsinessClassifier.py`: Mamdani-style Fuzzy Logic classifier that combines
   EAR, MAR, head tilt, and lighting into an alarm stage 0–5, with tests in `tests/test_fuzzy.py`.
+- Fuzzy Logic is **wired into `ControlProcess`**: its level is fused into the weighted score
+  (`max()` only), and a stage sustained for `fuzzy_confirm_seconds` feeds a one-stage-at-a-time
+  fast escalation path (capped at stage 3; stages 4–5 remain temporal). A `fuzzy_hold_seconds`
+  grace window prevents start/stop flapping on brief EAR dropouts. Kalman, hysteresis, frame
+  counters, and recovery remain the safety layer.
+- Fuzzy stage/level/confidence are stored on `DetectionMetrics` and shown in the HUD.
+- 468-point **Face Mesh** overlay drawn from the existing detection landmarks (no second
+  inference pass), with eyes, brows, nose, mouth, and face-oval contours.
+- **Voice-only alerts**: native OS voices (SAPI5 / macOS `say` / Speech Dispatcher) replace the
+  synthetic beeps and sirens.
 - `OutputProcess` class declaration restored (the original file had the same missing-class
   defect in the original file).
 
@@ -22,6 +32,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Default performance profile is now fixed **maximum performance / real time** (`high_end`:
   640 px, 60 fps, full thread pool). Adaptive downgrade is disabled by default and remains
   opt-in.
+- The camera layer requests **MJPG** and the highest FPS the device exposes
+  (`camera_fourcc`, default `"MJPG"`).
+- The sensor/liveness trust gate is **monitor-only by default**
+  (`security_blocking_enabled = false`): findings are logged but never block the feed or alarms.
 - Native thread caps (`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`,
   `NUMEXPR_NUM_THREADS`) and the Telegram executor worker cap were removed.
 

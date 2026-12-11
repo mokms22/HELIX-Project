@@ -71,6 +71,8 @@ and disabled unless explicitly configured.
 - **Mouth Aspect Ratio (MAR)** with temporal windows and online baseline adaptation.
 - **Head-pose / tilt analysis** for head-nod and instability detection.
 - **Multi-factor drowsiness score** with confidence estimation.
+- **Fuzzy Logic classifier** (`engines/FuzzyDrowsinessClassifier.py`) fused into the score, with a
+  time-confirmed fast escalation path and full Kalman/hysteresis safety layer.
 - **Five-stage alarm escalation** (warning → emergency) with configurable frame thresholds.
 - **MPEG-inspired idle-skip** and **reflex-closure suppression** to reduce false alarms.
 
@@ -89,13 +91,19 @@ and disabled unless explicitly configured.
 - **Driver behavioural profiles** with per-driver baselines and anomaly scores.
 - **Sensor authentication and physics plausibility checks**.
 - **Liveness heuristics** for static-photo/video replay attempts (limited scope).
+- **Monitor-only trust gate by default**: liveness/sensor findings are logged, never blocking the
+  pipeline (`security_blocking_enabled=false`).
 - **Secure control gateway** with fail-safe-by-default command authentication.
 - **ISO/SAE 21434-aligned audit events**.
 
 ### Operator experience
 
-- Real-time camera window with overlays.
-- Voice alerts (TTS) and system beeps (platform dependent).
+- Real-time camera window with overlays and a **468-point Face Mesh** rendered from the same
+  MediaPipe pass used for detection (no extra inference cost).
+- **Voice alerts** using the best native OS voice (SAPI5 on Windows, `say` on macOS, Speech
+  Dispatcher/`spd-say` on Linux). Synthetic beeps and sirens are disabled by default.
+- **Monitor-only security gate**: liveness/sensor findings are logged but never block the video or
+  alarm pipeline. Set `"security_blocking_enabled": true` in `config.json` to restore hard blocking.
 - SQLite session analytics and a local performance report.
 - Optional Telegram SOS messages and session report (opt-in).
 - Optional MQTT publisher with TLS/mTLS (opt-in).
@@ -340,7 +348,12 @@ export HELIX_MODEL_DIR=/absolute/path/to/models
 
 ### No sound / no voice
 
-- Install `alsa-utils` for beeps and `espeak-ng` for TTS.
+- The release speaks through the OS voice; synthetic beeps are disabled by default.
+- Windows: voices are provided by SAPI5 (e.g. Zira/David). macOS: `say`.
+- Linux: install `speech-dispatcher` (`spd-say`) and `espeak-ng`. If `spd-say` is missing the app
+  falls back to `pyttsx3`/espeak.
+- Set `"voice_alerts_enabled": false` to mute alerts, or `"voice_only_alerts": false` to restore the
+  legacy beeps/sirens.
 
 ### Telegram messages are not sent
 
@@ -349,8 +362,10 @@ export HELIX_MODEL_DIR=/absolute/path/to/models
 
 ### Low FPS
 
-- By default the release uses the high-end (real-time) profile; adaptive downgrade is opt-in via
-  configuration.
+- By default the release uses the high-end (real-time) profile: 640 px, 60 fps target, frame
+  skip 1, adaptive downgrade disabled.
+- The app requests **MJPG** (`camera_fourcc`) and the highest FPS the camera exposes. Some cameras
+  still deliver only 7–15 fps in low light; the camera — not the application — is the hard limit.
 - If you need a lower load, close browser tabs and video applications, or enable the adaptive
   downgrade in configuration.
 

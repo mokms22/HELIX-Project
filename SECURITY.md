@@ -31,6 +31,11 @@ HELIX is a local research prototype. Its security layers are designed for:
 - Rejecting simple static-photo and replay attacks against the camera input.
 - Authenticating control commands within the local process.
 
+**Default posture:** the sensor/liveness trust gate is **monitor-only**
+(`security_blocking_enabled = false`). Findings are recorded in the audit trail but never block the
+video feed or alarm escalation. Operators who need hard blocking can set
+`"security_blocking_enabled": true`; HMAC packet verification always runs regardless of this switch.
+
 They are **not** designed for:
 
 - Network-level zero-trust or remote attestation.

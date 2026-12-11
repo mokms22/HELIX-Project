@@ -25,9 +25,12 @@ and 1.0 (HIGH); the resulting drowsiness_level in [0,1] is then mapped to
 alarm stage 0..5.  Lighting affects confidence and whether EAR-only cues are
 reliable; it is not treated as proof of drowsiness.
 
-This is a transparent, testable classifier.  It is NOT evaluated against a
-labelled driver dataset here; switch it into production only after comparison
-with the existing weighted-scoring + Kalman + hysteresis pipeline.
+This is a transparent, testable classifier.  The shipped V11.12 application
+imports it from ``engines/`` and fuses its drowsiness level into the weighted
+score; a time-confirmed ``fuzzy_confirm_seconds`` window also feeds a
+one-stage-at-a-time fast escalation path.  The weighted score + Kalman filter
++ hysteresis + staged frame counters remain the safety layer, so the Fuzzy
+path can add evidence but cannot bypass recovery or alarm timing outright.
 """
 
 from __future__ import annotations

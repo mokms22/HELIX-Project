@@ -95,6 +95,11 @@ The HMAC layer protects **integrity** between local components:
 - `hmac.compare_digest()` is used for verification.
 - The feedback token closes the loop and makes unsolicited frame injection harder.
 
+The trust gate (sensor authentication + liveness) is **monitor-only by default**: findings are
+written to the audit trail but packets are never marked `security_blocked`, so the video feed and
+alarm escalation continue. Set `security_blocking_enabled = true` in `config.json` to restore hard
+blocking. The HMAC packet checks always run and are independent of this switch.
+
 The forensic layer protects **confidentiality and tamper evidence at rest**:
 
 - AES-256-GCM records in `helix_forensic_audit.log`.
@@ -108,8 +113,12 @@ host. See `SECURITY.md`.
 
 - The default profile is fixed **maximum performance / real time**: `high_end` (640 px processing
   width, 60 fps target, full thread pool, adaptive downgrade disabled).
+- The capture layer requests **MJPG** (`camera_fourcc`) and the highest FPS the device exposes;
+  unsupported formats are ignored by the driver.
 - The adaptive manager remains available but is **opt-in**: when enabled, it can step down
   `high_end → balanced → low_end → efficiency → survival` under sustained pressure.
+- The Face Mesh overlay reuses the landmarks from the detection pass and is drawn in
+  `DetectionProcess`; it adds no second inference pass.
 - Profiles change frame skip, processing width, camera resolution, display FPS, overlay detail, and
   metrics log interval.
 - Startup grace and post-downgrade cooldown prevent oscillation.
@@ -118,13 +127,25 @@ host. See `SECURITY.md`.
 - The default configuration does not cap native thread counts (`OMP_NUM_THREADS`,
   `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS`).
 
-### Alternative classification path (Fuzzy Logic)
+### Fuzzy classification path (active)
 
 `engines/FuzzyDrowsinessClassifier.py` implements a Mamdani-style classifier that combines EAR, MAR,
 head tilt, and ambient lighting into a drowsiness level and an alarm stage 0–5. Lighting is used for
-confidence and EAR reliability, not as direct evidence of drowsiness. The path is unit-tested but is
-not wired into the default pipeline; the shipped applications keep weighted scoring + scalar Kalman
-+ hysteresis + staged escalation. Evaluate the Fuzzy path against labelled data before switching.
+confidence and EAR reliability, not as direct evidence of drowsiness.
+
+`ControlProcess` imports the classifier and:
+
+- **Fuses** `level × (0.5 + 0.5 × confidence) × 100` into the weighted score with `max()`, so Fuzzy
+  Logic can add evidence but can never lower the existing score.
+- **Fast path:** when the same fuzzy stage ≥ 2 is sustained for `fuzzy_confirm_seconds` (default
+  0.5 s), it requests escalation one stage per update, capped at stage 3. Stages 4–5
+  (critical/emergency + SOS) remain gated by the temporal frame counters.
+- **Hold:** a confirmed fuzzy stage is held for `fuzzy_hold_seconds` (default 1.0 s) through brief
+  EAR dropouts, preventing alarm start/stop flapping and repeated stage-1 triggers.
+- **Safety layer:** Kalman smoothing, risk hysteresis, staged frame counters, awake/recovery logic
+  and alarm stop conditions remain in control. Set `"fuzzy_logic_enabled": false` in `config.json`
+  to fall back to weighted scoring only.
+- Fuzzy stage, level, and confidence are stored on `DetectionMetrics` and shown in the HUD.
 
 ## 6. Failure behaviour
 

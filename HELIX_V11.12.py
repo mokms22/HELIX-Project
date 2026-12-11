@@ -396,6 +396,15 @@ try:
 except ImportError:
     TTS_AVAILABLE = False
 
+# [FUZZY] Mamdani classifier shipped in engines/. Optional: the applications
+# still run with weighted scoring if the module is missing.
+try:
+    from engines.FuzzyDrowsinessClassifier import FuzzyDrowsinessClassifier
+    FUZZY_AVAILABLE = True
+except Exception:
+    FuzzyDrowsinessClassifier = None
+    FUZZY_AVAILABLE = False
+
 try:
     import telegram
     try:
@@ -602,10 +611,34 @@ class SystemConfig:
     stage_3_frames: int = 90   # 3 seconds - High drowsiness
     stage_4_frames: int = 120  # 4 seconds - Critical drowsiness
     stage_5_frames: int = 150  # 5 seconds - Emergency (sustained drowsiness)
+
+    # [FUZZY] Fuse the Mamdani classifier into the alarm score and allow it
+    # to request an immediate escalation after a short sustained closure.
+    fuzzy_logic_enabled: bool = True
+    fuzzy_confirm_seconds: float = 0.5
+    # Keep a confirmed fuzzy stage alive through brief EAR dropouts so the
+    # alarm does not start/stop (and repeat stage 1) on detection noise.
+    fuzzy_hold_seconds: float = 1.0
     
     # Performance optimization settings
     max_fps: int = 60
     buffer_size: int = 1
+
+    # [UX] Camera pixel format. USB webcams often expose 30/60 fps only in
+    # MJPG mode; unsupported formats are ignored by the driver.
+    camera_fourcc: str = "MJPG"
+
+    # [UX] Security trust gate. False (default) = monitor-only: liveness and
+    # sensor findings are logged but never block the pipeline.
+    security_blocking_enabled: bool = False
+
+    # [UX] Draw the MediaPipe 468-point face mesh on the live feed.
+    face_mesh_enabled: bool = True
+
+    # [UX] Voice alerts. When voice_only_alerts is True the synthetic
+    # beeps/sirens are disabled and alerts use the best OS voice available.
+    voice_alerts_enabled: bool = True
+    voice_only_alerts: bool = True
     thread_pool_size: int = 4
     memory_cleanup_interval: int = 300  # seconds
     telegram_queue_size: int = 5  # Reduced queue size
@@ -697,6 +730,11 @@ class DetectionMetrics:
     # FIX-2: Unsmoothed MAR for transparent Raw vs Filtered plotting.
     # Stores the per-frame MAR before detection-path EMA is applied.
     raw_mouth_ratio: float = 0.0
+    # [FUZZY] Output of the Mamdani classifier for this frame. Exposed in the
+    # HUD/reports so operators can compare it with the weighted score.
+    fuzzy_stage: int = 0
+    fuzzy_level: float = 0.0
+    fuzzy_confidence: float = 0.0
 
 @dataclass
 class FramePacket:
@@ -2661,20 +2699,80 @@ class AlarmSystem:
         # Max queued non-blocking TTS messages; emergency (urgency=5) bypasses limit.
         self._TTS_MAX_PENDING = 2
 
-        # Initialize TTS
+        # [UX] Initialize the best available OS voice. pyttsx3 wraps SAPI5 on
+        # Windows, NSSpeechSynthesizer on macOS and espeak on Linux; when it is
+        # unavailable we fall back to the platform's native speaker helper.
         self.tts_engine = None
-        if TTS_AVAILABLE:
+        self._voice_enabled = bool(getattr(config, "voice_alerts_enabled", True))
+        self._voice_only = bool(
+            self._voice_enabled and getattr(config, "voice_only_alerts", True)
+        )
+
+        # On Linux, Speech Dispatcher (spd-say) is preferred: it is present on
+        # most desktops, supports modern espeak-ng voice variants and reports
+        # completion reliably. pyttsx3 stays the fallback there and the
+        # primary backend on Windows (SAPI5) and macOS (say).
+        self._spd_voice = None
+        _spd_available = (
+            _PLATFORM not in ('Windows', 'Darwin')
+            and shutil.which("spd-say") is not None
+        )
+        if _spd_available:
+            try:
+                import subprocess
+                listing = subprocess.run(
+                    ["spd-say", "-L"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
+                    text=True,
+                    check=False,
+                ).stdout
+                for candidate in (
+                    "English (America)+Alicia",
+                    "English (America)+Alex",
+                    "English (America)",
+                    "English (Great Britain)+Alicia",
+                ):
+                    if candidate in listing:
+                        self._spd_voice = candidate
+                        break
+            except Exception:
+                self._spd_voice = None
+            logging.info(
+                "[VOICE] Speech Dispatcher ready — voice=%s",
+                self._spd_voice or "system default",
+            )
+
+        if TTS_AVAILABLE and self._voice_enabled and not _spd_available:
             try:
                 self.tts_engine = pyttsx3.init()
-                voices = self.tts_engine.getProperty('voices')
-                if voices:
-                    # Try to find a better voice
+                voices = self.tts_engine.getProperty('voices') or []
+                preferred = (
+                    'zira', 'aria', 'jenny', 'ava', 'samantha', 'karen',
+                    'moira', 'david', 'guy', 'mark', 'en-us',
+                    'english (america)', 'english (great britain)',
+                )
+                chosen = None
+                for pattern in preferred:
                     for voice in voices:
-                        if any(name in voice.name.lower() for name in ['zira', 'david', 'hazel']):
-                            self.tts_engine.setProperty('voice', voice.id)
+                        haystack = (
+                            f"{getattr(voice, 'name', '')} "
+                            f"{getattr(voice, 'id', '')}"
+                        ).lower()
+                        if pattern in haystack:
+                            chosen = voice
                             break
-                self.tts_engine.setProperty('rate', 200)
-                self.tts_engine.setProperty('volume', 0.9)
+                    if chosen is not None:
+                        break
+                if chosen is not None:
+                    self.tts_engine.setProperty('voice', chosen.id)
+                self.tts_engine.setProperty('rate', 178)
+                self.tts_engine.setProperty('volume', 0.95)
+                logging.info(
+                    "[VOICE] TTS ready — voice=%s",
+                    getattr(chosen, 'name', 'system default'),
+                )
             except Exception as e:
                 logging.warning(f"TTS initialization failed: {e}")
                 self.tts_engine = None
@@ -2686,6 +2784,9 @@ class AlarmSystem:
         (urgency < 5) to prevent stale TTS messages from playing long after
         the alarm has been stopped (Stage 5 pile-up bug).
         """
+        if not getattr(self, "_voice_enabled", True):
+            return
+
         def speak_worker():
             try:
                 if self.tts_engine:
@@ -2715,7 +2816,12 @@ class AlarmSystem:
                         self.tts_engine.say(prefix + message)
                         self.tts_engine.runAndWait()
                 else:
-                    print(f"🔊 VOICE [{urgency}]: {message}")
+                    prefix = ""
+                    if urgency >= 4:
+                        prefix = "URGENT: "
+                    elif urgency >= 3:
+                        prefix = "Important: "
+                    self._speak_external(prefix + message)
             except Exception as e:
                 logging.debug(f"TTS error: {e}")
                 print(f"🔊 VOICE [{urgency}]: {message}")
@@ -2734,12 +2840,59 @@ class AlarmSystem:
                     return  # Queue full — drop stale low-priority message
                 self._tts_pending += 1
             threading.Thread(target=speak_worker, daemon=True).start()
-    
-    def play_beep(self, frequency: int, duration: float):
-        """Play system beep — cross-platform (Windows / Linux / macOS).
 
-        V11.02 [FIX-2]: no longer hard-wires winsound; works on all OS.
+    def _speak_external(self, message: str):
+        """Speak through the platform's native voice when pyttsx3 is absent.
+
+        Windows uses SAPI5 (Zira/David are the modern SAPI voices), macOS uses
+        `say`, and Linux tries Speech Dispatcher before espeak.  All calls are
+        best-effort and never raise into the alarm thread.
         """
+        try:
+            import subprocess
+            if _PLATFORM == 'Windows':
+                safe = message.replace("'", "''")
+                cmd = [
+                    "powershell", "-NoProfile", "-NonInteractive", "-Command",
+                    "Add-Type -AssemblyName System.Speech; "
+                    "(New-Object System.Speech.Synthesis.SpeechSynthesizer)"
+                    f".Speak('{safe}')",
+                ]
+            elif _PLATFORM == 'Darwin':
+                cmd = ["say", message]
+            else:
+                if shutil.which("spd-say"):
+                    cmd = ["spd-say"]
+                    if getattr(self, "_spd_voice", None):
+                        cmd += ["-y", self._spd_voice]
+                    cmd += ["--wait", message]
+                elif shutil.which("espeak-ng"):
+                    cmd = ["espeak-ng", message]
+                elif shutil.which("espeak"):
+                    cmd = ["espeak", message]
+                else:
+                    print(f"🔊 VOICE: {message}")
+                    return
+            subprocess.run(
+                cmd,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=30,
+                check=False,
+            )
+        except Exception as exc:
+            logging.debug(f"External TTS error: {exc}")
+            print(f"🔊 VOICE: {message}")
+
+    def play_beep(self, frequency: int, duration: float):
+        """Play a synthetic tone.
+
+        [UX] Disabled by default: voice-only mode replaces every beep/siren
+        with spoken alerts.  Set ``voice_only_alerts = False`` to restore the
+        legacy tones.
+        """
+        if getattr(self, "_voice_only", True):
+            return
         try:
             if _PLATFORM == 'Windows' and WINSOUND_AVAILABLE:
                 _winsound.Beep(frequency, int(duration * 1000))
@@ -2808,6 +2961,16 @@ class AlarmSystem:
                               beep cycle can honour a stop/reset signal.
                               Use -1 (default) for fire-and-forget calls.
         """
+        if getattr(self, "_voice_only", True):
+            # Voice-only mode: no synthetic siren. Keep an interruptible pause
+            # so the stage-5 loop speaks at a natural cadence instead of
+            # spinning and flooding the TTS queue.
+            _end = time.time() + 1.2
+            while time.time() < _end:
+                if alarm_generation >= 0 and self._should_stop(alarm_generation):
+                    return
+                time.sleep(0.05)
+            return
         try:
             for _ in range(5):  # 5 cycles ≈ 1.5 s; was 10 ≈ 3.4 s
                 # --- Check before high-pitch beep ---
@@ -5712,6 +5875,7 @@ def _probe_camera_device(
     width: int,
     height: int,
     fps: int = 30,
+    fourcc: str = "",
     warmup_attempts: int = 15,
     warmup_delay_seconds: float = 0.08
 ) -> Tuple[Optional[Any], str]:
@@ -5721,6 +5885,17 @@ def _probe_camera_device(
         camera = cv2.VideoCapture(camera_index, backend)
         if not camera.isOpened():
             return None, "open_failed"
+
+        # [UX] Request MJPG (or the configured format) before the resolution:
+        # many USB webcams only expose their highest frame rate in MJPG mode.
+        if fourcc:
+            try:
+                camera.set(
+                    cv2.CAP_PROP_FOURCC,
+                    cv2.VideoWriter_fourcc(*fourcc[:4].ljust(4)),
+                )
+            except Exception:
+                pass
 
         camera.set(cv2.CAP_PROP_FRAME_WIDTH, width)
         camera.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
@@ -5791,6 +5966,15 @@ class CaptureProcess(multiprocessing.Process):
     def _apply_runtime_camera_settings(self, camera: Any):
         width = self._safe_shared_int(self.shared_camera_width, 640)
         height = self._safe_shared_int(self.shared_camera_height, 480)
+        fourcc = str(getattr(self.config, "camera_fourcc", "") or "")
+        if fourcc:
+            try:
+                camera.set(
+                    cv2.CAP_PROP_FOURCC,
+                    cv2.VideoWriter_fourcc(*fourcc[:4].ljust(4)),
+                )
+            except Exception:
+                pass
         camera.set(cv2.CAP_PROP_FRAME_WIDTH, width)
         camera.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
         # PERF-FIX: Honour the profile's FPS cap so the camera driver doesn't
@@ -5815,7 +5999,9 @@ class CaptureProcess(multiprocessing.Process):
                     camera_index=idx,
                     backend=backend,
                     width=width,
-                    height=height
+                    height=height,
+                    fps=max(30, int(self.config.max_fps)),
+                    fourcc=str(getattr(self.config, "camera_fourcc", "") or ""),
                 )
                 if camera is not None:
                     self._apply_runtime_camera_settings(camera)
@@ -6004,6 +6190,97 @@ class CaptureProcess(multiprocessing.Process):
             put_latest(self.output_queue, None)
 
 
+# ── [UX] Face-mesh overlay ────────────────────────────────────────────────
+# Compact landmark index sets used to draw a readable mesh without the
+# MediaPipe drawing utilities (not available in the 0.10+ compat layer).
+_FACE_LEFT_EYE = (362, 385, 387, 263, 373, 380)
+_FACE_RIGHT_EYE = (33, 160, 158, 133, 153, 144)
+_FACE_LEFT_BROW = (276, 283, 282, 295, 285)
+_FACE_RIGHT_BROW = (46, 53, 52, 65, 55)
+_FACE_NOSE = (168, 6, 197, 195, 5, 4, 1, 2, 98, 327)
+_FACE_MOUTH = (61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291)
+_FACE_OVAL = (
+    10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288,
+    397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136,
+    172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
+)
+
+
+def _draw_face_mesh(
+    frame: Any,
+    face_results: Any,
+    risk_level: str = "low",
+) -> Any:
+    """Draw the 468-point MediaPipe face mesh on a copy of ``frame``.
+
+    Detection runs on a horizontally flipped frame, so x coordinates are
+    mirrored back to match the unflipped pipeline frame.  Returns the original
+    frame unchanged when no landmarks are available or drawing fails.
+    """
+    if frame is None or face_results is None:
+        return frame
+    mesh_landmarks = getattr(face_results, "multi_face_landmarks", None)
+    if not mesh_landmarks:
+        return frame
+
+    try:
+        landmarks = mesh_landmarks[0].landmark
+        if not landmarks:
+            return frame
+
+        display = frame.copy()
+        h, w = display.shape[:2]
+        colors = {
+            "low": (0, 255, 0),
+            "moderate": (0, 255, 255),
+            "high": (0, 165, 255),
+            "critical": (0, 0, 255),
+            "emergency": (255, 0, 255),
+        }
+        color = colors.get(str(risk_level or "low").lower(), (0, 255, 0))
+
+        def to_px(index: int) -> Tuple[int, int]:
+            lm = landmarks[index]
+            return (
+                int(round((1.0 - float(lm.x)) * (w - 1))),
+                int(round(float(lm.y) * (h - 1))),
+            )
+
+        # Fine point cloud: every tracked landmark.
+        for index in range(len(landmarks)):
+            x, y = to_px(index)
+            if 0 <= x < w and 0 <= y < h:
+                cv2.circle(display, (x, y), 1, color, -1, cv2.LINE_AA)
+
+        # Structural contours for a modern, readable mesh.
+        for indices, closed in (
+            (_FACE_OVAL, True),
+            (_FACE_LEFT_EYE, True),
+            (_FACE_RIGHT_EYE, True),
+            (_FACE_LEFT_BROW, False),
+            (_FACE_RIGHT_BROW, False),
+            (_FACE_NOSE, False),
+            (_FACE_MOUTH, False),
+        ):
+            points = [
+                to_px(i) for i in indices
+                if 0 <= i < len(landmarks)
+            ]
+            if len(points) >= 2:
+                cv2.polylines(
+                    display,
+                    [np.array(points, dtype=np.int32)],
+                    closed,
+                    color,
+                    1,
+                    cv2.LINE_AA,
+                )
+
+        return display
+    except Exception:
+        return frame
+
+
 class DetectionProcess(multiprocessing.Process):
     """Process 2: MediaPipe + DetectionEngine scoring."""
 
@@ -6044,10 +6321,24 @@ class DetectionProcess(multiprocessing.Process):
                     packet.preprocessed_frame,
                     already_preprocessed=True
                 )
+                # [UX] Draw the face mesh once, here, where the landmarks
+                # already exist — no second MediaPipe pass in the display.
+                display_frame = packet.raw_frame
+                if (
+                    bool(getattr(self.config, "face_mesh_enabled", True))
+                    and display_frame is not None
+                    and _face_results is not None
+                    and getattr(_face_results, "multi_face_landmarks", None)
+                ):
+                    display_frame = _draw_face_mesh(
+                        display_frame,
+                        _face_results,
+                        metrics.risk_level if metrics is not None else "low",
+                    )
                 out_packet = DetectionPacket(
                     frame_id=packet.frame_id,
                     timestamp=packet.timestamp,
-                    raw_frame=packet.raw_frame,
+                    raw_frame=display_frame,
                     metrics=metrics
                 )
                 # [FIX-36] Sign before crossing the Detection→Security boundary
@@ -6066,6 +6357,33 @@ class DetectionProcess(multiprocessing.Process):
                     pass
             logging.info(f"[SANDBOX] DetectionProcess stats: {_sb_stats}")  # [FIX-41]
             put_latest(self.output_queue, None)
+
+
+def _build_security_status(
+    blocking_enabled: bool,
+    sensor_ok: bool,
+    liveness_ok: bool,
+) -> Tuple[bool, str]:
+    """Combine sensor + liveness findings into (blocked, status).
+
+    When blocking is disabled (the default) the pipeline is monitor-only:
+    findings are surfaced in the status string for logging/telemetry but the
+    frames are never marked ``security_blocked``.
+    """
+    reasons = []
+    if not sensor_ok:
+        reasons.append("sensor")
+    if not liveness_ok:
+        reasons.append("liveness")
+
+    if not blocking_enabled:
+        if not reasons:
+            return False, "trusted"
+        return False, "monitor-only:" + "+".join(reasons)
+
+    if not reasons:
+        return False, "trusted"
+    return True, "blocked:" + "+".join(reasons)
 
 
 class SecurityProcess(multiprocessing.Process):
@@ -6088,17 +6406,12 @@ class SecurityProcess(multiprocessing.Process):
         self.stop_event = stop_event
         self._sandbox_key = sandbox_key  # [FIX-34]
 
-    @staticmethod
-    def _build_status(sensor_ok: bool, liveness_ok: bool) -> Tuple[bool, str]:
-        if sensor_ok and liveness_ok:
-            return False, "trusted"
-
-        reasons = []
-        if not sensor_ok:
-            reasons.append("sensor")
-        if not liveness_ok:
-            reasons.append("liveness")
-        return True, "blocked:" + "+".join(reasons)
+    def _build_status(self, sensor_ok: bool, liveness_ok: bool) -> Tuple[bool, str]:
+        return _build_security_status(
+            bool(getattr(self.config, "security_blocking_enabled", False)),
+            sensor_ok,
+            liveness_ok,
+        )
 
     def run(self):
         _pin_process_to_cpus([2], "SecurityProcess")   # [V11.04] HMAC/liveness — core-1 HT-0
@@ -6114,6 +6427,7 @@ class SecurityProcess(multiprocessing.Process):
         try:
             sensor = SensorAuthLayer(self.v105_cfg)
             liveness = LivenessDetector(self.v105_cfg)
+            _last_aclse_log = 0.0
 
             while not self.stop_event.is_set():
                 try:
@@ -6200,9 +6514,17 @@ class SecurityProcess(multiprocessing.Process):
                 )
                 _aclse_state = aclse.ingest_threat_signal(_aclse_signal)
 
-                # Log state transitions for ISO21434 audit trail
-                if _aclse_state == SecurityState.ACTIVE and _threat_severity > 0.01:
-                    logging.warning(
+                # Log state transitions for ISO21434 audit trail. In
+                # monitor-only mode liveness outages are common (empty seat,
+                # static scene), so rate-limit the message to once per 5 s.
+                _blocking = bool(getattr(self.config, "security_blocking_enabled", False))
+                _log_interval = 0.0 if _blocking else 5.0
+                _now_mono = time.monotonic()
+                if (_aclse_state == SecurityState.ACTIVE and _threat_severity > 0.01
+                        and (_now_mono - _last_aclse_log) >= _log_interval):
+                    _last_aclse_log = _now_mono
+                    logging.log(
+                        logging.WARNING if _blocking else logging.INFO,
                         "[ACLSE] Threat active — severity=%.2f  status=%s  ema=%.3f",
                         _threat_severity, security_status, aclse.get_threat_ema(),
                     )
@@ -6235,6 +6557,46 @@ class SecurityProcess(multiprocessing.Process):
             logging.info(f"[SANDBOX] SecurityProcess stats: {_sb_stats}")  # [FIX-41]
             logging.info(f"[ACLSE]   SecurityProcess ACLSE stats: {aclse.get_stats()}")  # [ACLSE-3]
             put_latest(self.output_queue, None)
+
+
+def _fuzzy_fusion_score(raw_score: float, fuzzy_result: Any) -> float:
+    """Blend the Fuzzy drowsiness level into the weighted score.
+
+    The weighted score is never lowered: Fuzzy Logic can only add evidence.
+    Lighting confidence scales the contribution so a dark scene (where the
+    EAR rule is disabled by the classifier itself) cannot dominate.
+    """
+    if fuzzy_result is None:
+        return float(raw_score)
+    try:
+        level = float(np.clip(getattr(fuzzy_result, "level", 0.0), 0.0, 1.0))
+        confidence = float(
+            np.clip(getattr(fuzzy_result, "confidence", 0.0), 0.0, 1.0)
+        )
+        reliability = 0.5 + 0.5 * confidence
+        fuzzy_score = level * reliability * 100.0
+        return max(float(raw_score), fuzzy_score)
+    except Exception:
+        return float(raw_score)
+
+
+def _fuzzy_escalation_stage(fuzzy_stage: int, current_stage: int) -> int:
+    """Return the fast-path target stage requested by the Fuzzy classifier.
+
+    Fuzzy classification is instantaneous, so a blink can read as stage 3 for
+    a few frames. ControlProcess calls this only after the stage has been
+    sustained for ``fuzzy_confirm_seconds``; the ladder guard then raises the
+    alarm one stage per update. Stages 4-5 (critical/emergency + SOS) remain
+    gated by the temporal frame counters.
+    """
+    try:
+        fuzzy_stage = int(fuzzy_stage)
+        current_stage = int(current_stage)
+    except Exception:
+        return 0
+    if fuzzy_stage <= 1:
+        return 0
+    return max(0, min(fuzzy_stage, 3, current_stage + 1))
 
 
 class ControlProcess(multiprocessing.Process):
@@ -6272,6 +6634,24 @@ class ControlProcess(multiprocessing.Process):
         # Post-recovery monitoring
         self.in_post_recovery = False
         self.post_recovery_frames = 0
+
+        # [FUZZY] Instantaneous Mamdani classifier. Its level is fused into
+        # the score; a time-confirmed stage feeds a one-step fast path.
+        self.fuzzy_classifier = None
+        if (
+            bool(getattr(self.config, "fuzzy_logic_enabled", True))
+            and FUZZY_AVAILABLE
+            and FuzzyDrowsinessClassifier is not None
+        ):
+            try:
+                self.fuzzy_classifier = FuzzyDrowsinessClassifier()
+            except Exception as exc:
+                logging.warning(f"[FUZZY] Classifier init failed: {exc}")
+        self.fuzzy_stage_frames = 0
+        self.fuzzy_active_stage = 0
+        self.fuzzy_last_stage = 0
+        self.fuzzy_hold_until = 0.0
+        self.fuzzy_last_result = None
         
         # Kalman + Hysteresis statistics for IEEE evaluation
         self.kalman_stats = {
@@ -6290,6 +6670,81 @@ class ControlProcess(multiprocessing.Process):
         except Exception:
             return max(1, int(self.config.frame_skip))
 
+    def _update_fuzzy(self, metrics: DetectionMetrics) -> Any:
+        """Classify the frame and update the sustained-stage confirmation.
+
+        Uses the raw per-frame features when available so the fuzzy path is
+        independent of the detection EMA/filters. Returns the FuzzyResult or
+        None when the classifier is unavailable.
+        """
+        if self.fuzzy_classifier is None:
+            return None
+        try:
+            ear = float(getattr(metrics, "raw_ear", 0.0) or metrics.ear)
+            mar = float(
+                getattr(metrics, "raw_mouth_ratio", 0.0) or metrics.mouth_ratio
+            )
+            tilt = float(
+                getattr(metrics, "raw_head_tilt", 0.0) or metrics.head_stability
+            )
+            result = self.fuzzy_classifier.classify(
+                ear=ear,
+                mar=mar,
+                head_tilt=tilt,
+                brightness=float(metrics.brightness),
+            )
+
+            metrics.fuzzy_stage = int(result.stage)
+            metrics.fuzzy_level = float(result.level)
+            metrics.fuzzy_confidence = float(result.confidence)
+
+            frame_weight = self._frame_weight()
+            if result.stage >= 2:
+                if result.stage == self.fuzzy_active_stage:
+                    self.fuzzy_stage_frames += frame_weight
+                else:
+                    # New fuzzy stage: require a fresh confirmation window.
+                    self.fuzzy_active_stage = int(result.stage)
+                    self.fuzzy_stage_frames = frame_weight
+            else:
+                self.fuzzy_active_stage = 0
+                self.fuzzy_stage_frames = 0
+
+            fps_basis = self.shared_fps.value if self.shared_fps.value > 0 else 30.0
+            confirm_frames = max(
+                1,
+                int(round(
+                    float(fps_basis)
+                    * float(getattr(self.config, "fuzzy_confirm_seconds", 0.5))
+                )),
+            )
+            now = time.time()
+            hold_seconds = max(
+                0.0,
+                float(getattr(self.config, "fuzzy_hold_seconds", 1.0)),
+            )
+            if (
+                self.fuzzy_active_stage >= 2
+                and self.fuzzy_stage_frames >= confirm_frames
+            ):
+                self.fuzzy_last_stage = self.fuzzy_active_stage
+                self.fuzzy_hold_until = now + hold_seconds
+            elif now >= self.fuzzy_hold_until:
+                # Grace period elapsed: the driver is genuinely awake.
+                self.fuzzy_last_stage = 0
+            # else: hold the last confirmed stage through brief dropouts.
+            self.fuzzy_last_result = result
+            return result
+        except Exception as exc:
+            logging.debug(f"[FUZZY] classification error: {exc}")
+            return None
+
+    def _fuzzy_fast_target(self) -> int:
+        """Stage requested by the confirmed Fuzzy fast path (0 when idle)."""
+        if self.fuzzy_last_stage < 2:
+            return 0
+        return _fuzzy_escalation_stage(self.fuzzy_last_stage, self.current_stage)
+
     def _init_state(self, estimate: float = 0.0):
         self.score_filter = ScalarKalmanFilter(
             process_noise=self.config.kalman_process_noise,
@@ -6303,6 +6758,12 @@ class ControlProcess(multiprocessing.Process):
         # Reset post-recovery monitoring
         self.in_post_recovery = False
         self.post_recovery_frames = 0
+        # [FUZZY] Clear the fast-path confirmation window on reset.
+        self.fuzzy_stage_frames = 0
+        self.fuzzy_active_stage = 0
+        self.fuzzy_last_stage = 0
+        self.fuzzy_hold_until = 0.0
+        self.fuzzy_last_result = None
 
     def _smooth_drowsiness_score(self, raw_score: int) -> float:
         score = float(np.clip(raw_score, 0, 100))
@@ -6466,6 +6927,17 @@ class ControlProcess(multiprocessing.Process):
         _sb_stats = SandboxLayer.make_stats()           # [FIX-41]
         try:
             self._init_state(estimate=0.0)
+            if self.fuzzy_classifier is not None:
+                logging.info(
+                    "[FUZZY] Mamdani classifier active — score fusion + "
+                    "stage fast path (confirm=%.2fs, cap=3)",
+                    float(getattr(self.config, "fuzzy_confirm_seconds", 0.5)),
+                )
+            elif bool(getattr(self.config, "fuzzy_logic_enabled", True)):
+                logging.warning(
+                    "[FUZZY] Enabled in config but engines/FuzzyDrowsinessClassifier.py "
+                    "is unavailable — weighted scoring only"
+                )
 
             while not self.stop_event.is_set():
                 if self.reset_event.is_set():
@@ -6517,6 +6989,8 @@ class ControlProcess(multiprocessing.Process):
                     continue
 
                 raw_score = float(getattr(metrics, 'raw_score', metrics.drowsiness_score))
+                fuzzy_result = self._update_fuzzy(metrics)
+                raw_score = _fuzzy_fusion_score(raw_score, fuzzy_result)
                 metrics.raw_score = raw_score
 
                 if packet.security_blocked:
@@ -6540,7 +7014,14 @@ class ControlProcess(multiprocessing.Process):
                 # Fast recovery signal:
                 # - keep strict legacy rule, but also allow a direct raw+smoothed
                 #   wake-up path so hysteresis does not delay alarm stop.
-                awake_signal = (
+                # [FUZZY] A confirmed fuzzy drowsiness stage is direct evidence
+                # from raw features; do not let a lagging Kalman score label
+                # the frame as "awake" and wipe the confirmation window.
+                fuzzy_confirmed = self.fuzzy_last_stage >= 2
+                # A confirmed fuzzy stage is direct drowsiness evidence even
+                # while the Kalman-smoothed score is still catching up.
+                is_drowsy_state = is_drowsy_state or fuzzy_confirmed
+                awake_signal = (not fuzzy_confirmed) and (
                     (raw_score <= 20.0) or
                     (risk_level == 'low' and smoothed_score <= 30.0) or
                     (raw_score <= 30.0 and smoothed_score <= 35.0)
@@ -6618,9 +7099,22 @@ class ControlProcess(multiprocessing.Process):
                     target_stage = 1
 
                 trigger_stage = 0
+                fuzzy_target = 0 if stop_alarm else self._fuzzy_fast_target()
+                target_stage = max(target_stage, fuzzy_target)
                 if not stop_alarm and target_stage > self.current_stage:
                     trigger_stage = target_stage
                     self.current_stage = target_stage
+                    # Recovery must be counted from the trigger, not from any
+                    # awake frames accumulated before the alarm started.
+                    self.alert_frames = 0
+                    if fuzzy_target >= trigger_stage:
+                        logging.info(
+                            "[FUZZY] Fast-path escalation → stage %d "
+                            "(level=%.2f confidence=%.2f)",
+                            trigger_stage,
+                            float(getattr(metrics, 'fuzzy_level', 0.0)),
+                            float(getattr(metrics, 'fuzzy_confidence', 0.0)),
+                        )
 
                 metrics.stage = self.current_stage
                 self._emit_control_packet(
@@ -10148,6 +10642,13 @@ This is an AI-verified EMERGENCY situation."""
                     stage_names = ['', 'COACHING', 'ALERT', 'URGENT', 'CRITICAL', 'EMERGENCY']
                     cv2.putText(display, f'ALARM: {stage_names[self.alarm_system.current_stage]}', 
                                (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.2, color, 3)
+
+                if not essential_only and bool(getattr(self.config, "fuzzy_logic_enabled", False)):
+                    cv2.putText(
+                        display,
+                        f'Fuzzy: S{metrics.fuzzy_stage} ({metrics.fuzzy_level:.2f})',
+                        (10, 100), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2,
+                    )
 
             timer_text = self.get_session_timer_display()
             if self.session_timer_deadline and not essential_only:
