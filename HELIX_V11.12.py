@@ -21,7 +21,7 @@
 #
 #       Threat signals that trigger ACTIVE state:
 #         • SensorAuthLayer reports physics anomaly (HMAC failure / sensor spoof)
-#         • LivenessDetector reports anti-spoofing failure (photo/video attack)
+#         • LivenessDetector reports heuristic static/replay warnings
 #         • SandboxLayer reports HMAC rejection (inter-layer packet tampering)
 #         • BehavioralProfiler reports anomaly score above threshold
 #         • ISO21434Logger reports consecutive audit anomalies
@@ -57,10 +57,10 @@
 #   [2] BlockchainBlackBox     — Local SHA-256 hash chain for tamper-evident records (not a distributed blockchain)
 #   [3] BehavioralProfiler     — AI driver fingerprint, anomaly detection, adaptive alerts
 # V11 NEW MODULES (builds on V10.3):
-#   [4] MQTTSecureClient       — TLS 1.3, mTLS, QoS 0/1/2, alongside Telegram
-#   [5] SensorAuthLayer        — Per-frame HMAC signing, physics-based anomaly detection
-#   [6] LivenessDetector       — Anti-spoofing (rejects photo/video attacks)
-#   [7] SecureControlGateway   — Command authentication, Fail-Safe-by-Default
+#   [4] MQTTSecureClient       — TLS/mTLS, QoS 0/1/2, alongside Telegram
+#   [5] SensorAuthLayer        — Optional frame-signing helper, physics checks
+#   [6] LivenessDetector       — Heuristic static/replay checks; not production anti-spoofing
+#   [7] SecureControlGateway   — Optional token authentication, replay checks, fail-safe signal
 #   [8] ISO21434Logger         — HMAC-signed audit logger with ISO/SAE 21434 clause-based event categories
 # ──────────────────────────────────────────────────────────────────────────────
 # V11.11-PERF FIXES (i3 7th gen / low_end FPS stabilisation):
@@ -826,10 +826,10 @@ class SandboxLayer:
 
     Architecture
     ────────────
-    Each pipeline layer (Detection -> Security -> Control -> Output) signs
-    outbound packets with HMAC-SHA256; the receiving layer verifies the
-    signature before processing.  Packets that fail verification are dropped
-    and counted.
+    Signed boundaries (Detection -> Security -> Control -> Output) use
+    HMAC-SHA256; receiving layers verify signatures before processing.  Packets
+    that fail verification are dropped and counted.  Raw Capture FramePacket
+    pixel data is not HMAC-signed.
 
     NOTE: All processes share a single session key generated at startup on the
     same machine.  This provides integrity checking against accidental data
@@ -4511,7 +4511,7 @@ class V105Config:
 class MQTTSecureClient:
     """
     Secure MQTT publisher running alongside Telegram.
-    Supports TLS 1.3 / mTLS, QoS 0/1/2, HMAC-signed payloads,
+    Supports TLS / mTLS, QoS 0/1/2, HMAC-signed payloads,
     replay-attack prevention via sequence counter.
 
     Topics:
@@ -4747,11 +4747,10 @@ class MQTTSecureClient:
 
 class SensorAuthLayer:
     """
-    Protects camera sensor data against tampering and replay attacks.
+    Sensor physics checks for camera metrics.
 
-    Two mechanisms:
-      A) Frame signing   — HMAC-SHA256 on every Nth raw frame
-      B) Physics guard   — detects biologically impossible EAR/MAR/tilt jumps
+    `validate_metrics()` flags biologically impossible EAR/MAR/tilt jumps.
+    `sign_frame()` is an optional HMAC helper; shipped pipelines do not call it.
 
     Log events use ISO/SAE 21434 clause 10.4 as category label (see ISO21434Logger).
     """
@@ -4894,8 +4893,11 @@ class LivenessDetector:
 
 class SecureControlGateway:
     """
-    All control commands must pass through this gateway.
-    Fail-Safe: consecutive auth failures → escalate alarm (never suppress it).
+    Token-authentication helper for selected local control commands.
+
+    Callers must invoke `verify_and_execute()`. The shipped apps construct this
+    gateway but do not currently route normal commands through it. Repeated auth
+    failures return `fail_safe_triggered`; escalation must be handled by callers.
 
     Log events use ISO/SAE 21434 clause 10.4 as category label (see ISO21434Logger).
     """
@@ -4966,7 +4968,7 @@ class SecureControlGateway:
                 logging.critical(
                     f"[V11][SecureCtrl] FAIL-SAFE TRIGGERED: "
                     f"{self._fail_safe_count} consecutive auth failures. "
-                    f"Escalating alarm.")
+                    f"Returning fail_safe_triggered; caller must handle.")
                 return False, "fail_safe_triggered"
             return False, "invalid_token"
 
@@ -7579,11 +7581,11 @@ class DrowsinessDetectionApp:
         logging.info("✓ [V11.02] BlockchainBlackBox      — Tamper-Evident Audit Chain ACTIVE")
         logging.info("✓ [V11.02] BehavioralProfiler      — AI driver profiling ACTIVE")
         logging.info("✓ [V11.11] ClosedLoopFeedback      — Signed FeedbackToken gate ACTIVE [FIX-43]")
-        logging.info("✓ [V11] MQTTSecureClient        — TLS 1.3 + mTLS ACTIVE")
-        logging.info("✓ [V11] SensorAuthLayer         — Physics guard + HMAC ACTIVE")
-        logging.info("✓ [V11] LivenessDetector        — Anti-spoofing ACTIVE")
-        logging.info("✓ [V11] SecureControlGateway    — Fail-Safe command auth ACTIVE")
-        logging.info("✓ [V11] ISO21434Logger          — Compliance audit log ACTIVE")
+        logging.info("✓ [V11] MQTTSecureClient        — TLS configured; optional mTLS")
+        logging.info("✓ [V11] SensorAuthLayer         — Physics checks; optional HMAC helper")
+        logging.info("✓ [V11] LivenessDetector        — Heuristic liveness checks active")
+        logging.info("✓ [V11] SecureControlGateway    — Token-auth helper constructed")
+        logging.info("✓ [V11] ISO21434Logger          — Clause-based audit log; not certification")
         logging.info("=" * 80)
     
     def setup_logging(self):
@@ -11551,11 +11553,11 @@ def main():
     print("  ✓ [AI Behavioral Profiler]  Adaptive profile — improves every session")
     print("")
     print("🔒 NEW V11 — Advanced Security, MQTT, and Adaptive Runtime Modules:")
-    print("  ✓ [MQTT Secure Client]      TLS 1.3 / mTLS, QoS 0/1/2, HMAC-signed payloads")
-    print("  ✓ [Sensor Auth Layer]       Per-frame HMAC signing + physics-based anomaly guard")
-    print("  ✓ [Liveness Detector]       Anti-spoofing — rejects photo/video replay attacks")
-    print("  ✓ [Secure Control Gateway]  Fail-Safe-by-Default command authentication")
-    print("  ✓ [ISO 21434 Logger]        Automotive cybersecurity compliance audit log")
+    print("  ✓ [MQTT Secure Client]      TLS/mTLS, QoS 0/1/2, HMAC-signed payloads")
+    print("  ✓ [Sensor Auth Layer]       Optional frame-signing helper + physics-based anomaly checks")
+    print("  ✓ [Liveness Detector]       Heuristic checks; not production anti-spoofing")
+    print("  ✓ [Secure Control Gateway]  Token-authentication helper (not routed in shipped commands)")
+    print("  ✓ [ISO 21434 Logger]        Clause-based audit log; not certification")
     print("=" * 80)
     print("\nControls:")
     print("  Camera Window: ESC=Quit + Final Report | R=Reset | S=Manual SOS | T=Final-Only Notice")

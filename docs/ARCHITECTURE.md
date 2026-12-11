@@ -13,7 +13,7 @@ MediaPipe/OpenCV state out of the parent process and makes the pipeline explicit
 |---|---|---|---|
 | Capture | `multiprocessing.Process` | Camera, preprocessing, brightness EMA, frame-skip, feedback gate | `FramePacket` |
 | Detection | `multiprocessing.Process` | MediaPipe, EAR/MAR/head pose, calibration | `DetectionPacket` |
-| Security | `multiprocessing.Process` | Sandbox verify, sensor auth, liveness, ACLSE, audit hooks | `SecurityPacket` |
+| Security | `multiprocessing.Process` | Sandbox verify, sensor checks, liveness, ACLSE, audit hooks | `SecurityPacket` |
 | Control | `multiprocessing.Process` | Kalman filter, hysteresis, stage escalation/recovery | `ControlPacket` |
 | Output | Main-process runtime object (`OutputProcess`) | Display, alarms/TTS, SQLite, reports, Telegram | `FeedbackToken` |
 
@@ -46,14 +46,14 @@ preferred over a stale one.
 
 2. **Detection**
    - Converts to RGB, runs MediaPipe Face Landmarker.
-   - Computes EAR, MAR, and head pose.
+   - Computes EAR, MAR, head-roll/tilt, and auxiliary scoring metrics.
    - Applies temporal windows, yawn-confidence fusion, calibration data, idle-skip caching, and
      reflex-closure suppression.
    - Emits `DetectionMetrics` inside `DetectionPacket`, signed with the session HMAC key.
 
 3. **Security**
    - Verifies the incoming packet HMAC and type.
-   - Runs sensor-authentication plausibility checks.
+   - Runs sensor physics/plausibility checks.
    - Runs liveness heuristics.
    - Updates ACLSE state from threat signals.
    - Writes audit/black-box/profile records at the configured rate.
@@ -76,11 +76,11 @@ preferred over a stale one.
 
 ## 3. Alarm state machine
 
-Drowsiness is accumulated in frame-weighted units so that the same configuration behaves
+Drowsy frames are accumulated in frame-weighted units so that the same configuration behaves
 consistently at 12/24/30/60 FPS.
 
 - `awake_signal` reduces `drowsy_frames` and increases `alert_frames`.
-- Drowsy states increase `drowsiness`; post-recovery monitoring doubles the increment for 10 s.
+- Drowsy states increase `drowsy_frames`; post-recovery monitoring doubles the increment for 10 s.
 - Stage thresholds are `stage_1_frames` … `stage_5_frames`.
 - Recovery requires a short alert window (`recovery_response_seconds`) and resets the risk state to
   `low` to avoid forcing a four-level descent.
@@ -99,7 +99,7 @@ HELIX uses a 2-state constant-velocity model:
 
 - `x = [drowsiness_score, drowsiness_velocity]`
 - `A = [[1, dt], [0, 1]]`, `B = 0`, `C = [[1, 0]]`, `D = 0`
-- `Q = diag(kalman_process_noise, kalman_velocity_noise)`
+- `Q(dt) = diag(kalman_process_noise, kalman_velocity_noise) * (dt / kalman_nominal_dt)`
 - `R = [[kalman_measurement_noise]]`
 - `dt` comes from the live FPS (clamped to 1/120 … 1/5 s); `A` and `Q` are rebuilt per frame.
 - The measurement update uses the Joseph covariance form for numerical stability.
@@ -109,15 +109,17 @@ HELIX uses a 2-state constant-velocity model:
 
 ## 4. Security boundaries
 
-The HMAC layer protects **integrity** between local components:
+The HMAC layer protects **integrity** on signed local pipeline boundaries:
 
 - A per-session 32-byte key is generated in the parent before any process starts.
-- Each boundary signs a canonical string of safety-critical fields (frame ID, timestamp, EAR, MAR,
-  score, tilt, stage). Pixel data is intentionally excluded for performance.
+- `DetectionPacket`, `SecurityPacket`, `ControlPacket`, and `FeedbackToken` are signed. Signed
+  Detection/Security/Control packet canonical strings include frame ID, timestamp, EAR, MAR, score,
+  tilt, stage; pixel data is intentionally excluded for performance. `FeedbackToken` uses frame ID,
+  monotonic timestamp, and nonce. Raw `FramePacket` pixels are not HMAC-signed.
 - `hmac.compare_digest()` is used for verification.
 - The feedback token closes the loop and makes unsolicited frame injection harder.
 
-The trust gate (sensor authentication + liveness) is **monitor-only by default**: findings are
+The trust gate (sensor physics checks + liveness) is **monitor-only by default**: findings are
 written to the audit trail but packets are never marked `security_blocked`, so the video feed and
 alarm escalation continue. Set `security_blocking_enabled = true` in `config.json` to restore hard
 blocking. The HMAC packet checks always run and are independent of this switch.

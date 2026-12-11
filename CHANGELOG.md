@@ -8,9 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Security modules: MQTT secure client (TLS/mTLS), sensor authentication layer, liveness
-  detector, secure control gateway (fail-safe by default), and an ISO/SAE 21434 clause-based
-  audit logger (informational only).
+- Security modules: MQTT secure client (TLS/mTLS), sensor physics checks, liveness
+  detector, `SecureControlGateway` token-authentication helper, and an ISO/SAE 21434 clause-based
+  audit logger (informational only). The shipped apps construct `SecureControlGateway`; normal
+  commands are not currently routed through `verify_and_execute()`.
 - `engines/StateSpaceKalman.py`: 2-state linear state-space Kalman filter (`A/B/C/D`, `Q/R`,
   MIMO measurements, optional control input, Joseph-form update). The Control layer uses a
   2-state constant-velocity model `[drowsiness_score, drowsiness_velocity]` with live `dt`;

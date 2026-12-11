@@ -7,10 +7,10 @@
 #   [2] BlockchainBlackBox     — Local Merkle hash chain, immutable event records
 #   [3] BehavioralProfiler     — AI driver fingerprint, anomaly detection, adaptive alerts
 # V10.6 NEW MODULES (builds on V10.3):
-#   [4] MQTTSecureClient       — TLS 1.3, mTLS, QoS 0/1/2, alongside Telegram
-#   [5] SensorAuthLayer        — Per-frame HMAC signing, physics-based anomaly detection
-#   [6] LivenessDetector       — Anti-spoofing (rejects photo/video attacks)
-#   [7] SecureControlGateway   — Command authentication, Fail-Safe-by-Default
+#   [4] MQTTSecureClient       — TLS/mTLS, QoS 0/1/2, alongside Telegram
+#   [5] SensorAuthLayer        — Optional frame-signing helper, physics checks
+#   [6] LivenessDetector       — Heuristic static/replay checks; not production anti-spoofing
+#   [7] SecureControlGateway   — Optional token authentication, replay checks, fail-safe signal
 #   [8] ISO21434Logger         — Automotive cybersecurity compliance audit log (ISO/SAE 21434)
 
 import cv2
@@ -2994,7 +2994,7 @@ class V105Config:
 class MQTTSecureClient:
     """
     Secure MQTT publisher running alongside Telegram.
-    Supports TLS 1.3 / mTLS, QoS 0/1/2, HMAC-signed payloads,
+    Supports TLS / mTLS, QoS 0/1/2, HMAC-signed payloads,
     replay-attack prevention via sequence counter.
 
     Topics:
@@ -3230,11 +3230,10 @@ class MQTTSecureClient:
 
 class SensorAuthLayer:
     """
-    Protects camera sensor data against tampering and replay attacks.
+    Sensor physics checks for camera metrics.
 
-    Two mechanisms:
-      A) Frame signing   — HMAC-SHA256 on every Nth raw frame
-      B) Physics guard   — detects biologically impossible EAR/MAR/tilt jumps
+    `validate_metrics()` flags biologically impossible EAR/MAR/tilt jumps.
+    `sign_frame()` is an optional HMAC helper; shipped pipelines do not call it.
 
     ISO 21434 alignment: Clause 10.4.1
     """
@@ -3303,7 +3302,7 @@ class SensorAuthLayer:
 
 class LivenessDetector:
     """
-    Anti-spoofing: detects photo/video replay attacks via passive liveness.
+    Heuristic checks for static-photo/replay attempts; not production-grade anti-spoofing.
 
     Checks:
       1. Blink frequency — real eyes blink; photos never do
@@ -3370,8 +3369,11 @@ class LivenessDetector:
 
 class SecureControlGateway:
     """
-    All control commands must pass through this gateway.
-    Fail-Safe: consecutive auth failures → escalate alarm (never suppress it).
+    Token-authentication helper for selected local control commands.
+
+    Callers must invoke `verify_and_execute()`. The shipped apps construct this
+    gateway but do not currently route normal commands through it. Repeated auth
+    failures return `fail_safe_triggered`; escalation must be handled by callers.
 
     ISO 21434 alignment: Clause 10.4.3
     """
@@ -3442,7 +3444,7 @@ class SecureControlGateway:
                 logging.critical(
                     f"[V10.6][SecureCtrl] FAIL-SAFE TRIGGERED: "
                     f"{self._fail_safe_count} consecutive auth failures. "
-                    f"Escalating alarm.")
+                    f"Returning fail_safe_triggered; caller must handle.")
                 return False, "fail_safe_triggered"
             return False, "invalid_token"
 
@@ -3454,7 +3456,7 @@ class SecureControlGateway:
 
 class ISO21434Logger:
     """
-    Automotive Cybersecurity Compliance Audit Logger (ISO/SAE 21434:2021).
+    Clause-based audit logger for ISO/SAE 21434 topics; not certified compliance.
 
     Writes a JSONL file; each entry is HMAC-signed for tamper evidence.
 
@@ -5244,11 +5246,11 @@ class DrowsinessDetectionApp:
         logging.info("✓ [V10.3] ForensicSecurityLayer  — Encrypted audit trail ACTIVE")
         logging.info("✓ [V10.3] BlockchainBlackBox      — Merkle hash chain ACTIVE")
         logging.info("✓ [V10.3] BehavioralProfiler      — AI driver profiling ACTIVE")
-        logging.info("✓ [V10.6] MQTTSecureClient        — TLS 1.3 + mTLS ACTIVE")
-        logging.info("✓ [V10.6] SensorAuthLayer         — Physics guard + HMAC ACTIVE")
-        logging.info("✓ [V10.6] LivenessDetector        — Anti-spoofing ACTIVE")
-        logging.info("✓ [V10.6] SecureControlGateway    — Fail-Safe command auth ACTIVE")
-        logging.info("✓ [V10.6] ISO21434Logger          — Compliance audit log ACTIVE")
+        logging.info("✓ [V10.6] MQTTSecureClient        — TLS configured; optional mTLS")
+        logging.info("✓ [V10.6] SensorAuthLayer         — Physics checks; optional HMAC helper")
+        logging.info("✓ [V10.6] LivenessDetector        — Heuristic liveness checks active")
+        logging.info("✓ [V10.6] SecureControlGateway    — Token-auth helper constructed")
+        logging.info("✓ [V10.6] ISO21434Logger          — Clause-based audit log; not certification")
         logging.info("=" * 80)
     
     def setup_logging(self):
@@ -9105,11 +9107,11 @@ def main():
     print("  ✓ [AI Behavioral Profiler]  Adaptive profile — improves every session")
     print("")
     print("🔒 NEW V10.6 — Advanced Security & MQTT Modules:")
-    print("  ✓ [MQTT Secure Client]      TLS 1.3 / mTLS, QoS 0/1/2, HMAC-signed payloads")
-    print("  ✓ [Sensor Auth Layer]       Per-frame HMAC signing + physics-based anomaly guard")
-    print("  ✓ [Liveness Detector]       Anti-spoofing — rejects photo/video replay attacks")
-    print("  ✓ [Secure Control Gateway]  Fail-Safe-by-Default command authentication")
-    print("  ✓ [ISO 21434 Logger]        Automotive cybersecurity compliance audit log")
+    print("  ✓ [MQTT Secure Client]      TLS/mTLS, QoS 0/1/2, HMAC-signed payloads")
+    print("  ✓ [Sensor Auth Layer]       Optional frame-signing helper + physics-based anomaly checks")
+    print("  ✓ [Liveness Detector]       Heuristic checks; not production anti-spoofing")
+    print("  ✓ [Secure Control Gateway]  Token-authentication helper (not routed in shipped commands)")
+    print("  ✓ [ISO 21434 Logger]        Clause-based audit log; not certification")
     print("=" * 80)
     print("\nControls:")
     print("  Camera Window: ESC=Quit + Final Report | R=Reset | S=Manual SOS | T=Final-Only Notice")

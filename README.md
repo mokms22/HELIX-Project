@@ -54,7 +54,7 @@ alarm control do not block one another.
 
 This release keeps the V11 line (V11.12 as the recommended application) and the preceding V10.6
 application, plus the V5.2 and V4 detection engines. V11.12 includes the newer security modules
-(MQTT, sensor authentication, liveness detection, secure control gateway, ISO/SAE 21434 clause-based audit logger (informational only))
+(MQTT, sensor physics checks, liveness detection, secure control gateway helper, ISO/SAE 21434 clause-based audit logger (informational only))
 and the forensic modules (encrypted audit trail, tamper-evident chain, behavioural profiler).
 
 The application has no cloud dependency. Everything runs locally; Telegram and MQTT are optional
@@ -87,16 +87,18 @@ and disabled unless explicitly configured.
 
 ### Security and audit
 
-- **HMAC-SHA256 packet integrity** between pipeline layers, using a per-session key.
+- **HMAC-SHA256 integrity** on Detection, Security, and Control packets plus `FeedbackToken`,
+  using a per-session key; raw `FramePacket` pixel data is not HMAC-signed.
 - **Closed-loop feedback token** from the output layer back to capture.
 - **AES-256-GCM encrypted forensic audit log** with tamper detection and DB integrity snapshots.
 - **Local SHA-256 hash chain** for tamper-evident incident records.
 - **Driver behavioural profiles** with per-driver baselines and anomaly scores.
-- **Sensor authentication and physics plausibility checks**.
+- **Physics plausibility checks** on EAR/MAR/tilt jumps.
 - **Liveness heuristics** for static-photo/video replay attempts (limited scope).
 - **Monitor-only trust gate by default**: liveness/sensor findings are logged, never blocking the
   pipeline (`security_blocking_enabled=false`).
-- **Secure control gateway** with fail-safe-by-default command authentication.
+- **`SecureControlGateway` helper** with token authentication, replay checks, and fail-safe
+  signaling; shipped commands are not currently routed through `verify_and_execute()`.
 - **ISO/SAE 21434 clause-based audit categories** (informational only).
 
 ### Operator experience
@@ -127,7 +129,7 @@ and disabled unless explicitly configured.
  │ Capture      │───────────────▶│ Detection     │──────────────────▶│ Security       │
  │ Process      │                │ Process       │                   │ Process        │
  │ camera ·     │◀───────────────│ MediaPipe ·   │                   │ sandbox ·      │
- │ preprocess · │  feedback gate │ EAR/MAR/tilt  │                   │ sensor auth ·  │
+ │ preprocess · │  feedback gate │ EAR/MAR/tilt  │                   │ sensor checks ·  │
  │ brightness   │                │ yawn model    │                   │ liveness ·     │
  └──────────────┘                └───────────────┘                   │ audit · ACLSE  │
                                                                     └───────┬────────┘
@@ -154,7 +156,7 @@ Pipeline responsibilities:
 |---|---|---|
 | Capture | `CaptureProcess` | Camera, preprocessing, brightness EMA, frame-skip, feedback-token gate. |
 | Detection | `DetectionProcess` | MediaPipe, EAR/MAR/head pose, calibration, idle-skip, reflex guard. |
-| Security | `SecurityProcess` | Packet verification, sensor auth, liveness, ACLSE, audit hooks. |
+| Security | `SecurityProcess` | Packet verification, sensor checks, liveness, ACLSE, audit hooks. |
 | Control | `ControlProcess` | State-space Kalman, hysteresis, five-stage escalation, recovery. |
 | Output | `OutputProcess` | Display, alarms/TTS, DB, metrics, reports, Telegram dispatch. |
 
@@ -167,7 +169,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the detailed timing and sec
 - A webcam (640×480 is a common target).
 - Python 3.10, 3.11, or 3.12 (the pinned `numpy<2` and MediaPipe versions are chosen for these).
 - Linux, Windows, or macOS; Linux and Windows are the primary targets.
-- On Linux: `aplay` (alsa-utils) for beeps and `espeak-ng` for TTS.
+- On Linux: Speech Dispatcher (`spd-say`) or `espeak-ng` for voice; `aplay` is only needed if synthetic beeps are re-enabled.
 
 Debian/Ubuntu system packages:
 
@@ -383,15 +385,16 @@ export HELIX_MODEL_DIR=/absolute/path/to/models
 
 ### What the security layers do
 
-- **Packet integrity:** every inter-process packet carries an HMAC-SHA256 digest over
-  safety-critical fields. The key is generated per session with `os.urandom(32)` and shared by the
-  local processes.
+- **Packet integrity:** signed `DetectionPacket`, `SecurityPacket`, `ControlPacket`, and
+  `FeedbackToken` messages carry HMAC-SHA256 over safety-critical fields; raw `FramePacket` pixels
+  are not separately signed. The key is generated per session with `os.urandom(32)` and shared by
+  the local processes.
 - **Forensic log:** AES-256-GCM authenticated encryption with a local key file.
 - **Hash chain:** a local append-only SHA-256 chain for incident records.
 - **ISO/SAE 21434 clause-based logging:** event categories use the standard's clause
   vocabulary as metadata (informational only).
-- **Liveness:** blink/variance heuristics can reject simple static-photo and replay attacks (not
-  production-grade).
+- **Liveness:** blink/variance heuristics flag simple static-photo/replay attempts; production-grade
+  presentation-attack detection is not provided.
 - **Telegram/MQTT:** optional, opt-in, and off by default.
 
 ### Secrets
@@ -463,7 +466,7 @@ HELIX-V11/
 
 ## Version history
 
-- **V11.12** — latest V11: security modules (MQTT, sensor auth, liveness, secure control gateway,
+- **V11.12** — latest V11: security modules (MQTT, sensor checks, liveness, secure control gateway helper,
   ISO/SAE 21434 clause-based audit logger (informational only) plus forensic modules (encrypted audit, tamper-evident chain, profiler).
 - **V10.6** — last V10: detection engine lineage with idle-skip and reflex-closure suppression.
 - **V5.2 / V4** — standalone detection engines.

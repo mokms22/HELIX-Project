@@ -28,8 +28,11 @@ HELIX is a local research prototype. Its security layers are designed for:
 
 - Detecting accidental corruption or silent tampering of inter-process packets.
 - Providing an authenticated, tamper-evident local audit trail.
-- Rejecting simple static-photo and replay attacks against the camera input.
-- Authenticating control commands within the local process.
+- Applying heuristic checks for simple static-photo and replay attempts; production-grade
+  presentation-attack detection is not provided.
+- Providing token-authentication helpers for local control commands; shipped apps construct
+  `SecureControlGateway`, but normal shipped commands are not currently routed through
+  `verify_and_execute()`.
 
 **Default posture:** the sensor/liveness trust gate is **monitor-only**
 (`security_blocking_enabled = false`). Findings are recorded in the audit trail but never block the
