@@ -10,6 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Security modules: MQTT secure client (TLS/mTLS), sensor authentication layer, liveness
   detector, secure control gateway (fail-safe by default), and ISO/SAE 21434 logger.
+- `engines/StateSpaceKalman.py`: full linear state-space Kalman filter (`A/B/C/D`, `Q/R`,
+  MIMO measurements, optional control input, Joseph-form update). The Control layer uses a
+  2-state constant-velocity model `[drowsiness_score, drowsiness_velocity]` with live `dt`;
+  `kalman_filter_type = "scalar"` restores the legacy 1-D smoother.
 - Forensic modules: encrypted audit trail (AES-256-GCM), tamper-evident chain (black box),
   behavioural profiler, DB integrity hash snapshots.
 - `engines/FuzzyDrowsinessClassifier.py`: Mamdani-style Fuzzy Logic classifier that combines

@@ -405,6 +405,15 @@ except Exception:
     FuzzyDrowsinessClassifier = None
     FUZZY_AVAILABLE = False
 
+# [KALMAN] Full state-space filter shipped in engines/. Scalar remains the
+# fallback when the module or configuration requests it.
+try:
+    from engines.StateSpaceKalman import build_drowsiness_filter
+    STATE_SPACE_AVAILABLE = True
+except Exception:
+    build_drowsiness_filter = None
+    STATE_SPACE_AVAILABLE = False
+
 try:
     import telegram
     try:
@@ -671,6 +680,11 @@ class SystemConfig:
     # [FIX-15] Advanced tuning for IEEE-level FPR <20% (legacy advanced scenario tuning)
     kalman_process_noise: float = 0.30
     kalman_measurement_noise: float = 11.0
+    # [KALMAN] "state_space" = full 2-state [score, velocity] model with
+    # A/B/C/D and Q/R; "scalar" = legacy 1D smoother.
+    kalman_filter_type: str = "state_space"
+    kalman_velocity_noise: float = 0.05
+    kalman_nominal_dt: float = 1.0 / 30.0
     risk_hysteresis_points: int = 10
     
     # UI settings (FULLY ENABLED)
@@ -735,6 +749,8 @@ class DetectionMetrics:
     fuzzy_stage: int = 0
     fuzzy_level: float = 0.0
     fuzzy_confidence: float = 0.0
+    # [KALMAN] Velocity state of the 2-state state-space model (score/s).
+    kalman_velocity: float = 0.0
 
 @dataclass
 class FramePacket:
@@ -6626,6 +6642,7 @@ class ControlProcess(multiprocessing.Process):
         self._sandbox_key = sandbox_key  # [FIX-34]
 
         self.score_filter = None
+        self._kalman_kind = "scalar"
         self.alarm_risk_state = 'low'
         self.drowsy_frames = 0
         self.alert_frames = 0
@@ -6746,11 +6763,7 @@ class ControlProcess(multiprocessing.Process):
         return _fuzzy_escalation_stage(self.fuzzy_last_stage, self.current_stage)
 
     def _init_state(self, estimate: float = 0.0):
-        self.score_filter = ScalarKalmanFilter(
-            process_noise=self.config.kalman_process_noise,
-            measurement_noise=self.config.kalman_measurement_noise
-        )
-        self.score_filter.reset(estimate=estimate)
+        self.score_filter = self._build_score_filter(estimate)
         self.alarm_risk_state = 'low'
         self.drowsy_frames = 0
         self.alert_frames = 0
@@ -6765,12 +6778,71 @@ class ControlProcess(multiprocessing.Process):
         self.fuzzy_hold_until = 0.0
         self.fuzzy_last_result = None
 
+    def _build_score_filter(self, estimate: float):
+        """Build the configured Kalman filter with a safe scalar fallback."""
+        filter_type = str(
+            getattr(self.config, "kalman_filter_type", "state_space")
+        ).strip().lower().replace("-", "_")
+
+        if (
+            filter_type in ("state_space", "ss", "2d")
+            and STATE_SPACE_AVAILABLE
+            and build_drowsiness_filter is not None
+        ):
+            try:
+                nominal_dt = float(
+                    getattr(self.config, "kalman_nominal_dt", 1.0 / 30.0)
+                )
+                if not np.isfinite(nominal_dt) or nominal_dt <= 0.0:
+                    nominal_dt = 1.0 / 30.0
+                score_filter = build_drowsiness_filter(
+                    process_noise=float(self.config.kalman_process_noise),
+                    measurement_noise=float(self.config.kalman_measurement_noise),
+                    velocity_noise=float(
+                        getattr(self.config, "kalman_velocity_noise", 0.05)
+                    ),
+                    nominal_dt=nominal_dt,
+                    initial_estimate=float(estimate),
+                )
+                self._kalman_kind = "state_space"
+                return score_filter
+            except Exception as exc:
+                logging.warning(
+                    f"[KALMAN] State-space init failed — scalar fallback: {exc}"
+                )
+
+        self._kalman_kind = "scalar"
+        score_filter = ScalarKalmanFilter(
+            process_noise=self.config.kalman_process_noise,
+            measurement_noise=self.config.kalman_measurement_noise,
+        )
+        score_filter.reset(estimate=estimate)
+        return score_filter
+
+    def _kalman_dt(self) -> float:
+        """Sampling interval for the time-varying state-space model."""
+        try:
+            fps = float(self.shared_fps.value)
+        except Exception:
+            fps = 0.0
+        if not np.isfinite(fps) or fps <= 0.0:
+            fps = 30.0
+        fps = float(np.clip(fps, 5.0, 120.0))
+        return 1.0 / fps
+
     def _smooth_drowsiness_score(self, raw_score: int) -> float:
         score = float(np.clip(raw_score, 0, 100))
         if not self.config.kalman_enabled:
             return score
-        
-        smoothed = float(np.clip(self.score_filter.update(score), 0, 100))
+
+        if self._kalman_kind == "state_space":
+            smoothed = float(np.clip(
+                self.score_filter.update(score, dt=self._kalman_dt()),
+                0,
+                100,
+            ))
+        else:
+            smoothed = float(np.clip(self.score_filter.update(score), 0, 100))
         
         # Track statistics for IEEE evaluation
         self.kalman_stats['raw_scores'].append(score)
@@ -6927,6 +6999,13 @@ class ControlProcess(multiprocessing.Process):
         _sb_stats = SandboxLayer.make_stats()           # [FIX-41]
         try:
             self._init_state(estimate=0.0)
+            if self._kalman_kind == "state_space":
+                logging.info(
+                    "[KALMAN] Full state-space model active — "
+                    "x=[score, velocity], A/B/C/D, Q/R"
+                )
+            elif bool(self.config.kalman_enabled):
+                logging.info("[KALMAN] Scalar 1D fallback active")
             if self.fuzzy_classifier is not None:
                 logging.info(
                     "[FUZZY] Mamdani classifier active — score fusion + "
@@ -7006,6 +7085,10 @@ class ControlProcess(multiprocessing.Process):
 
                 smoothed_score = self._smooth_drowsiness_score(raw_score)
                 metrics.drowsiness_score = int(round(smoothed_score))
+                if self._kalman_kind == "state_space" and self.score_filter is not None:
+                    metrics.kalman_velocity = float(
+                        getattr(self.score_filter, "velocity", 0.0)
+                    )
                 metrics.risk_level = self._risk_level_with_hysteresis(smoothed_score)
                 frame_weight = self._frame_weight()
 

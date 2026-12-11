@@ -77,6 +77,8 @@ class TestSecurityStatus(unittest.TestCase):
         self.assertTrue(cfg.fuzzy_logic_enabled)
         self.assertGreater(cfg.fuzzy_confirm_seconds, 0.0)
         self.assertGreater(cfg.fuzzy_hold_seconds, 0.0)
+        self.assertEqual(cfg.kalman_filter_type, "state_space")
+        self.assertGreater(cfg.kalman_velocity_noise, 0.0)
 
 
 @unittest.skipUnless(_RUNTIME_AVAILABLE, f"runtime deps unavailable: {_LOAD_ERROR}")
@@ -136,6 +138,19 @@ class TestFuzzyFusion(unittest.TestCase):
     def test_fast_path_caps_at_urgent_stage(self) -> None:
         self.assertEqual(_helix._fuzzy_escalation_stage(5, 2), 3)
         self.assertEqual(_helix._fuzzy_escalation_stage(4, 3), 3)
+
+
+@unittest.skipUnless(_RUNTIME_AVAILABLE, f"runtime deps unavailable: {_LOAD_ERROR}")
+class TestStateSpaceWiring(unittest.TestCase):
+    def test_control_process_builds_score_filter(self) -> None:
+        self.assertIn("_build_score_filter", _helix.ControlProcess.__dict__)
+        self.assertIn("_kalman_dt", _helix.ControlProcess.__dict__)
+
+    def test_state_space_builder_available(self) -> None:
+        self.assertTrue(_helix.STATE_SPACE_AVAILABLE)
+        score_filter = _helix.build_drowsiness_filter(initial_estimate=10.0)
+        self.assertEqual(score_filter.state[0], 10.0)
+        self.assertEqual(score_filter.state[1], 0.0)
 
 
 if __name__ == "__main__":

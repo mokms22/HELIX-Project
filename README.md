@@ -71,6 +71,9 @@ and disabled unless explicitly configured.
 - **Mouth Aspect Ratio (MAR)** with temporal windows and online baseline adaptation.
 - **Head-pose / tilt analysis** for head-nod and instability detection.
 - **Multi-factor drowsiness score** with confidence estimation.
+- **Full state-space Kalman filter** (`engines/StateSpaceKalman.py`): 2-state
+  `[score, velocity]` model with `A/B/C/D` and `Q/R`, live `dt` from the FPS, and a scalar
+  fallback (`kalman_filter_type`).
 - **Fuzzy Logic classifier** (`engines/FuzzyDrowsinessClassifier.py`) fused into the score, with a
   time-confirmed fast escalation path and full Kalman/hysteresis safety layer.
 - **Five-stage alarm escalation** (warning → emergency) with configurable frame thresholds.
@@ -152,7 +155,7 @@ Pipeline responsibilities:
 | Capture | `CaptureProcess` | Camera, preprocessing, brightness EMA, frame-skip, feedback-token gate. |
 | Detection | `DetectionProcess` | MediaPipe, EAR/MAR/head pose, calibration, idle-skip, reflex guard. |
 | Security | `SecurityProcess` | Packet verification, sensor auth, liveness, ACLSE, audit hooks. |
-| Control | `ControlProcess` | Kalman smoothing, hysteresis, five-stage escalation, recovery. |
+| Control | `ControlProcess` | State-space Kalman, hysteresis, five-stage escalation, recovery. |
 | Output | `OutputProcess` | Display, alarms/TTS, DB, metrics, reports, Telegram dispatch. |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the detailed timing and security model.
@@ -243,6 +246,11 @@ cp config.example.json config.json
 Important settings include: `camera_index`, `resize_width`, `max_fps`, the alarm stage frame
 thresholds (`stage_1_frames` … `stage_5_frames`), the EAR/MAR/head thresholds, and the optional
 integration switches (Telegram, MQTT, dashboard).
+
+The drowsiness smoother is a full state-space Kalman filter by default:
+`kalman_filter_type` (`"state_space"` or `"scalar"`), `kalman_process_noise`,
+`kalman_velocity_noise`, `kalman_measurement_noise`, and `kalman_nominal_dt` tune it. The scalar
+mode is the legacy 1-D smoother and is kept only as a fallback.
 
 ### Environment variables
 

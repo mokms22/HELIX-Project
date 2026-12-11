@@ -61,8 +61,9 @@ preferred over a stale one.
 
 4. **Control**
    - Verifies the incoming packet HMAC.
-   - Smooths the raw score with the scalar Kalman filter (`kalman_process_noise` /
-     `kalman_measurement_noise`).
+   - Smooths the raw score with a full **2-state state-space Kalman filter**
+     (`x = [score, velocity]`, matrices `A/B/C/D`, `Q/R`, live `dt`); the legacy scalar 1D
+     smoother remains available via `kalman_filter_type = "scalar"`.
    - Applies risk hysteresis, frame-weighted escalation, and recovery logic.
    - Emits `ControlPacket` with the current stage and alarm commands.
 
@@ -84,6 +85,27 @@ consistently at 12/24/30/60 FPS.
 - Recovery requires a short alert window (`recovery_response_seconds`) and resets the risk state to
   `low` to avoid forcing a four-level descent.
 - Manual SOS bypasses accumulation and forces the Stage-5 path.
+
+### State-space estimation (Control layer)
+
+`engines/StateSpaceKalman.py` implements the full linear Gaussian state-space model:
+
+```
+x_k = A · x_{k-1} + B · u_{k-1} + w_k     w ~ N(0, Q)
+z_k = C · x_k     + D · u_k     + v_k     v ~ N(0, R)
+```
+
+HELIX uses a 2-state constant-velocity model:
+
+- `x = [drowsiness_score, drowsiness_velocity]`
+- `A = [[1, dt], [0, 1]]`, `B = 0`, `C = [[1, 0]]`, `D = 0`
+- `Q = diag(kalman_process_noise, kalman_velocity_noise)`
+- `R = [[kalman_measurement_noise]]`
+- `dt` comes from the live FPS (clamped to 1/120 … 1/5 s); `A` and `Q` are rebuilt per frame.
+- The measurement update uses the Joseph covariance form for numerical stability.
+- The generic `StateSpaceKalmanFilter` also supports MIMO measurements and control inputs for
+  offline experiments; the application uses the SISO drowsiness configuration.
+- `kalman_filter_type = "scalar"` restores the legacy 1-D smoother.
 
 ## 4. Security boundaries
 
