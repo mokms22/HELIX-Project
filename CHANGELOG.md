@@ -12,8 +12,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   detector, secure control gateway (fail-safe by default), and ISO/SAE 21434 logger.
 - Forensic modules: encrypted audit trail (AES-256-GCM), tamper-evident chain (black box),
   behavioural profiler, DB integrity hash snapshots.
+- `engines/FuzzyDrowsinessClassifier.py`: Mamdani-style Fuzzy Logic classifier that combines
+  EAR, MAR, head tilt, and lighting into an alarm stage 0–5, with tests in `tests/test_fuzzy.py`.
 - `OutputProcess` class declaration restored (the original file had the same missing-class
   defect in the original file).
+
+### Changed
+
+- Default performance profile is now fixed **maximum performance / real time** (`high_end`:
+  640 px, 60 fps, full thread pool). Adaptive downgrade is disabled by default and remains
+  opt-in.
+- Native thread caps (`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`,
+  `NUMEXPR_NUM_THREADS`) and the Telegram executor worker cap were removed.
 
 ### Security
 

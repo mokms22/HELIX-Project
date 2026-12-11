@@ -106,13 +106,25 @@ host. See `SECURITY.md`.
 
 ## 5. Performance model
 
-- Adaptive performance profiles:
-  `high_end → balanced → low_end → efficiency → survival`.
+- The default profile is fixed **maximum performance / real time**: `high_end` (640 px processing
+  width, 60 fps target, full thread pool, adaptive downgrade disabled).
+- The adaptive manager remains available but is **opt-in**: when enabled, it can step down
+  `high_end → balanced → low_end → efficiency → survival` under sustained pressure.
 - Profiles change frame skip, processing width, camera resolution, display FPS, overlay detail, and
   metrics log interval.
 - Startup grace and post-downgrade cooldown prevent oscillation.
 - CPU affinity hints are applied on supported platforms.
 - Long-session memory is bounded with deques for metrics, alert history, and behavioural windows.
+- The default configuration does not cap native thread counts (`OMP_NUM_THREADS`,
+  `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS`).
+
+### Alternative classification path (Fuzzy Logic)
+
+`engines/FuzzyDrowsinessClassifier.py` implements a Mamdani-style classifier that combines EAR, MAR,
+head tilt, and ambient lighting into a drowsiness level and an alarm stage 0–5. Lighting is used for
+confidence and EAR reliability, not as direct evidence of drowsiness. The path is unit-tested but is
+not wired into the default pipeline; the shipped applications keep weighted scoring + scalar Kalman
++ hysteresis + staged escalation. Evaluate the Fuzzy path against labelled data before switching.
 
 ## 6. Failure behaviour
 
