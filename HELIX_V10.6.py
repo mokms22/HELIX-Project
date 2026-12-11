@@ -468,7 +468,7 @@ class SessionStats:
         if self.metrics_history is None:
             self.metrics_history = []
 
-# [KALMAN] Full state-space filter shipped in engines/. Scalar remains the
+# [KALMAN] 2-state state-space filter shipped in engines/. Scalar remains the
 # fallback when the module or configuration requests it.
 try:
     from engines.StateSpaceKalman import build_drowsiness_filter
@@ -4861,7 +4861,7 @@ class ControlProcess(multiprocessing.Process):
             self._init_state(estimate=0.0)
             if self._kalman_kind == "state_space":
                 logging.info(
-                    "[KALMAN] Full state-space model active — "
+                    "[KALMAN] 2-state state-space model active — "
                     "x=[score, velocity], A/B/C/D, Q/R"
                 )
             elif bool(self.config.kalman_enabled):

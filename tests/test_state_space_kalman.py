@@ -1,4 +1,4 @@
-"""Dependency-free tests for the full state-space Kalman filter."""
+"""Dependency-free tests for the 2-state state-space Kalman filter."""
 
 from __future__ import annotations
 

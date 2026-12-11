@@ -2,7 +2,7 @@
 # ===========================================================================
 # [OVERCLAIM-FIX] V11.12-honest — corrected misleading claims:
 #   • "Blockchain" renamed to hash chain in docstrings (no distributed ledger)
-#   • "ISO 21434 compliance" → "ISO/SAE 21434-aligned audit logging"
+#   • "ISO 21434 compliance" → "ISO/SAE 21434 clause-based audit logging"
 #   • "Zero-Trust" (intra-process, shared key) → "HMAC integrity layer"
 #   • LivenessDetector threat model scoped accurately (static feed detection)
 #   • "Revolutionary Architecture" removed from header
@@ -61,7 +61,7 @@
 #   [5] SensorAuthLayer        — Per-frame HMAC signing, physics-based anomaly detection
 #   [6] LivenessDetector       — Anti-spoofing (rejects photo/video attacks)
 #   [7] SecureControlGateway   — Command authentication, Fail-Safe-by-Default
-#   [8] ISO21434Logger         — HMAC-signed audit logger with ISO/SAE 21434-aligned event categories
+#   [8] ISO21434Logger         — HMAC-signed audit logger with ISO/SAE 21434 clause-based event categories
 # ──────────────────────────────────────────────────────────────────────────────
 # V11.11-PERF FIXES (i3 7th gen / low_end FPS stabilisation):
 #   [PERF-1] Replaced hardcoded adaptive_performance_enabled=False + profile=high_end
@@ -405,7 +405,7 @@ except Exception:
     FuzzyDrowsinessClassifier = None
     FUZZY_AVAILABLE = False
 
-# [KALMAN] Full state-space filter shipped in engines/. Scalar remains the
+# [KALMAN] 2-state state-space filter shipped in engines/. Scalar remains the
 # fallback when the module or configuration requests it.
 try:
     from engines.StateSpaceKalman import build_drowsiness_filter
@@ -4495,7 +4495,7 @@ class V105Config:
     secure_control_enabled: bool  = True
     control_secret_key:     str   = ""
 
-    # ── Cybersecurity Audit Logging (ISO/SAE 21434-aligned categories) ─────────
+    # ── Cybersecurity Audit Logging (ISO/SAE 21434 clause-based categories) ─────────
     iso21434_enabled:       bool  = True
     iso21434_log_path:      str   = "iso21434_compliance.jsonl"
 
@@ -7001,7 +7001,7 @@ class ControlProcess(multiprocessing.Process):
             self._init_state(estimate=0.0)
             if self._kalman_kind == "state_space":
                 logging.info(
-                    "[KALMAN] Full state-space model active — "
+                    "[KALMAN] 2-state state-space model active — "
                     "x=[score, velocity], A/B/C/D, Q/R"
                 )
             elif bool(self.config.kalman_enabled):
