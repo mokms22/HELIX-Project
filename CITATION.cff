@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: HELIX Project
+message: If you use HELIX, please cite this software.
+type: software
+authors:
+  - family-names: Khairullah
+    given-names: Mohamed K.
+    affiliation: Independent Researcher
+    orcid: https://orcid.org/0009-0000-9524-0768
+repository-code: https://github.com/mokms22/HELIX-Project
+license: Apache-2.0
+version: V11.12
+keywords:
+  - driver drowsiness
+  - driver monitoring
+  - MediaPipe
+  - Fuzzy Logic
+  - Kalman filter
+  - state-space filter

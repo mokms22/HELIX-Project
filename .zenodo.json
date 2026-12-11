@@ -1,0 +1,36 @@
+{
+  "title": "HELIX Project V11.12 + V10.6",
+  "version": "V11.12",
+  "publication_date": "2026-12-12",
+  "upload_type": "software",
+  "access_right": "open",
+  "description": "HELIX is a local research prototype for real-time driver fatigue monitoring. It uses MediaPipe facial landmarks, EAR/MAR/head-tilt metrics, Fuzzy Logic, a 2-state state-space Kalman filter, hysteresis, five-stage alarm escalation, local logging, and optional Telegram/MQTT outputs. V11.12 is the recommended application; V10.6 is supported. It is not a medical device, certified automotive safety system, or clinical validation.",
+  "creators": [
+    {
+      "name": "Khairullah, Mohamed K.",
+      "affiliation": "Independent Researcher",
+      "orcid": "0009-0000-9524-0768"
+    }
+  ],
+  "license": "Apache-2.0",
+  "keywords": [
+    "driver drowsiness",
+    "driver monitoring",
+    "fatigue detection",
+    "MediaPipe",
+    "Eye Aspect Ratio",
+    "Mouth Aspect Ratio",
+    "Fuzzy Logic",
+    "Kalman filter",
+    "state-space filter",
+    "real-time systems"
+  ],
+  "language": "eng",
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/mokms22/HELIX-Project",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}
