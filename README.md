@@ -403,9 +403,16 @@ private keys.
 
 ### Data handling
 
-Sessions can contain driver images, GPS coordinates, and behavioural profiles. Treat the runtime
-directory as personal data. Obtain informed consent before enabling Telegram, GPS, or long-term
-profiling.
+HELIX does **not** collect no data. It reads webcam frames and creates derived metrics, session
+records, audit records, optional images, and generated reports; driver calibration and behavioural
+profiles can persist. By default, output remains local. Optional Telegram, MQTT, GPS, or other
+external services can transmit data when explicitly enabled. Sessions can contain driver images,
+location coordinates, and behavioural profiles; treat the runtime directory as personal data.
+Obtain informed consent before monitoring others, and before enabling Telegram, GPS, MQTT, or
+long-term profiling.
+
+See [docs/PRIVACY.md](docs/PRIVACY.md) for exactly what is processed, what is stored, what can
+leave the device, generated files, local-only configuration, consent, and retention guidance.
 
 ---
 
@@ -435,7 +442,8 @@ HELIX-V11/
 │   ├── face_landmarker.task   # Offline MediaPipe model
 │   └── README.md
 ├── docs/
-│   └── ARCHITECTURE.md
+│   ├── ARCHITECTURE.md
+│   └── PRIVACY.md
 ├── scripts/
 ├── tests/
 ├── .github/workflows/ci.yml

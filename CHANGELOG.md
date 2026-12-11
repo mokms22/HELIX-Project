@@ -20,6 +20,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   behavioural profiler, DB integrity hash snapshots.
 - `engines/FuzzyDrowsinessClassifier.py`: Mamdani-style Fuzzy Logic classifier that combines
   EAR, MAR, head tilt, and lighting into an alarm stage 0–5, with tests in `tests/test_fuzzy.py`.
+- `docs/PRIVACY.md`: data handling, local storage, optional external transmission, local-only
+  configuration, consent, retention, and release-specific privacy limits.
 - Fuzzy Logic is **wired into `ControlProcess`**: its level is fused into the weighted score
   (`max()` only), and a stage sustained for `fuzzy_confirm_seconds` feeds a one-stage-at-a-time
   fast escalation path (capped at stage 3; stages 4–5 remain temporal). A `fuzzy_hold_seconds`
