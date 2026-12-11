@@ -87,6 +87,8 @@ class TestHelixSources(unittest.TestCase):
                     "__init__",
                     "run",
                     "_init_state",
+                    "_build_score_filter",
+                    "_kalman_dt",
                     "_smooth_drowsiness_score",
                     "_risk_level_with_hysteresis",
                     "_emit_control_packet",

@@ -13,7 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `engines/StateSpaceKalman.py`: full linear state-space Kalman filter (`A/B/C/D`, `Q/R`,
   MIMO measurements, optional control input, Joseph-form update). The Control layer uses a
   2-state constant-velocity model `[drowsiness_score, drowsiness_velocity]` with live `dt`;
-  `kalman_filter_type = "scalar"` restores the legacy 1-D smoother.
+  `kalman_filter_type = "scalar"` restores the legacy 1-D smoother. V11.12 and V10.6 share the
+  engine; each application keeps its existing alarm/recovery pipeline.
 - Forensic modules: encrypted audit trail (AES-256-GCM), tamper-evident chain (black box),
   behavioural profiler, DB integrity hash snapshots.
 - `engines/FuzzyDrowsinessClassifier.py`: Mamdani-style Fuzzy Logic classifier that combines

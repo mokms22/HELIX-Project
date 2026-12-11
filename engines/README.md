@@ -10,8 +10,8 @@ offline without the full process pipeline, database, reporting, and UI layers.
   EAR + MAR + head tilt + lighting). V11.12 fuses its level into the weighted score and uses a
   time-confirmed fast escalation path.
 - `StateSpaceKalman.py` — full linear state-space Kalman filter with `A/B/C/D`, `Q/R`, MIMO
-  measurements, optional control input, and Joseph-form covariance update. V11.12 uses a
-  2-state constant-velocity `[score, velocity]` model with live `dt`; `kalman_filter_type =
+  measurements, optional control input, and Joseph-form covariance update. V11.12 and V10.6 use
+  a 2-state constant-velocity `[score, velocity]` model with live `dt`; `kalman_filter_type =
   "scalar"` selects the legacy 1-D smoother.
 
 The detection engines can be imported as modules or run from the command line for offline video
