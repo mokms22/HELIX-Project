@@ -61,7 +61,7 @@ preferred over a stale one.
 
 4. **Control**
    - Verifies the incoming packet HMAC.
-   - Smooths the raw score with a full **2-state state-space Kalman filter**
+   - Smooths the raw score with a **2-state state-space Kalman filter**
      (`x = [score, velocity]`, matrices `A/B/C/D`, `Q/R`, live `dt`); the legacy scalar 1D
      smoother remains available via `kalman_filter_type = "scalar"`.
    - Applies risk hysteresis, frame-weighted escalation, and recovery logic.
@@ -88,7 +88,7 @@ consistently at 12/24/30/60 FPS.
 
 ### State-space estimation (Control layer)
 
-`engines/StateSpaceKalman.py` implements the full linear Gaussian state-space model:
+`engines/StateSpaceKalman.py` implements a 2-state linear Gaussian state-space model:
 
 ```
 x_k = A · x_{k-1} + B · u_{k-1} + w_k     w ~ N(0, Q)

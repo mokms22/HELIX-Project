@@ -41,7 +41,7 @@ They are **not** designed for:
 - Network-level zero-trust or remote attestation.
 - Protection against an attacker with root/administrator access to the host.
 - Production-grade presentation-attack detection.
-- Certified ISO/SAE 21434 compliance.
+- Certified ISO/SAE 21434 compliance (not claimed).
 - Distributed ledger or blockchain guarantees.
 
 The per-session HMAC key is shared by all local processes and is held in memory. The AES-256-GCM

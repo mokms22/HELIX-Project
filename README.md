@@ -54,7 +54,7 @@ alarm control do not block one another.
 
 This release keeps the V11 line (V11.12 as the recommended application) and the preceding V10.6
 application, plus the V5.2 and V4 detection engines. V11.12 includes the newer security modules
-(MQTT, sensor authentication, liveness detection, secure control gateway, ISO/SAE 21434 logger)
+(MQTT, sensor authentication, liveness detection, secure control gateway, ISO/SAE 21434 clause-based audit logger (informational only))
 and the forensic modules (encrypted audit trail, tamper-evident chain, behavioural profiler).
 
 The application has no cloud dependency. Everything runs locally; Telegram and MQTT are optional
@@ -71,11 +71,11 @@ and disabled unless explicitly configured.
 - **Mouth Aspect Ratio (MAR)** with temporal windows and online baseline adaptation.
 - **Head-pose / tilt analysis** for head-nod and instability detection.
 - **Multi-factor drowsiness score** with confidence estimation.
-- **Full state-space Kalman filter** (`engines/StateSpaceKalman.py`): 2-state
+- **2-state state-space Kalman filter** (`engines/StateSpaceKalman.py`): 2-state
   `[score, velocity]` model with `A/B/C/D` and `Q/R`, live `dt` from the FPS, and a scalar
   fallback (`kalman_filter_type`).
 - **Fuzzy Logic classifier** (`engines/FuzzyDrowsinessClassifier.py`) fused into the score, with a
-  time-confirmed fast escalation path and full Kalman/hysteresis safety layer.
+  time-confirmed fast escalation path and Kalman/hysteresis safety layer.
 - **Five-stage alarm escalation** (warning → emergency) with configurable frame thresholds.
 - **MPEG-inspired idle-skip** and **reflex-closure suppression** to reduce false alarms.
 
@@ -97,7 +97,7 @@ and disabled unless explicitly configured.
 - **Monitor-only trust gate by default**: liveness/sensor findings are logged, never blocking the
   pipeline (`security_blocking_enabled=false`).
 - **Secure control gateway** with fail-safe-by-default command authentication.
-- **ISO/SAE 21434-aligned audit events**.
+- **ISO/SAE 21434 clause-based audit categories** (informational only).
 
 ### Operator experience
 
@@ -247,7 +247,7 @@ Important settings include: `camera_index`, `resize_width`, `max_fps`, the alarm
 thresholds (`stage_1_frames` … `stage_5_frames`), the EAR/MAR/head thresholds, and the optional
 integration switches (Telegram, MQTT, dashboard).
 
-The drowsiness smoother is a full state-space Kalman filter by default:
+The drowsiness smoother is a 2-state state-space Kalman filter by default:
 `kalman_filter_type` (`"state_space"` or `"scalar"`), `kalman_process_noise`,
 `kalman_velocity_noise`, `kalman_measurement_noise`, and `kalman_nominal_dt` tune it. The scalar
 mode is the legacy 1-D smoother and is kept only as a fallback.
@@ -388,8 +388,8 @@ export HELIX_MODEL_DIR=/absolute/path/to/models
   local processes.
 - **Forensic log:** AES-256-GCM authenticated encryption with a local key file.
 - **Hash chain:** a local append-only SHA-256 chain for incident records.
-- **ISO/SAE 21434-aligned logging:** event categories and audit fields follow the standard's
-  vocabulary (engineering alignment, not a certification).
+- **ISO/SAE 21434 clause-based logging:** event categories use the standard's clause
+  vocabulary as metadata (informational only).
 - **Liveness:** blink/variance heuristics can reject simple static-photo and replay attacks (not
   production-grade).
 - **Telegram/MQTT:** optional, opt-in, and off by default.
@@ -456,7 +456,7 @@ HELIX-V11/
 ## Version history
 
 - **V11.12** — latest V11: security modules (MQTT, sensor auth, liveness, secure control gateway,
-  ISO 21434 logger) plus forensic modules (encrypted audit, tamper-evident chain, profiler).
+  ISO/SAE 21434 clause-based audit logger (informational only) plus forensic modules (encrypted audit, tamper-evident chain, profiler).
 - **V10.6** — last V10: detection engine lineage with idle-skip and reflex-closure suppression.
 - **V5.2 / V4** — standalone detection engines.
 

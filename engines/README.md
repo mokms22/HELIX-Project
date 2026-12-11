@@ -9,7 +9,7 @@ offline without the full process pipeline, database, reporting, and UI layers.
 - `FuzzyDrowsinessClassifier.py` — Mamdani Fuzzy Logic classifier (outputs alarm stage 0–5 from
   EAR + MAR + head tilt + lighting). V11.12 fuses its level into the weighted score and uses a
   time-confirmed fast escalation path.
-- `StateSpaceKalman.py` — full linear state-space Kalman filter with `A/B/C/D`, `Q/R`, MIMO
+- `StateSpaceKalman.py` — 2-state linear state-space Kalman filter with `A/B/C/D`, `Q/R`, MIMO
   measurements, optional control input, and Joseph-form covariance update. V11.12 and V10.6 use
   a 2-state constant-velocity `[score, velocity]` model with live `dt`; `kalman_filter_type =
   "scalar"` selects the legacy 1-D smoother.
