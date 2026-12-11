@@ -77,7 +77,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- English README, MIT license, security policy, architecture notes.
+- English README, GPL v3 license, security policy, architecture notes.
 - `requirements.txt`, `requirements-dev.txt`, sample configuration, and environment template.
 - Static test suite and GitHub Actions CI (Python 3.10/3.11/3.12).
 - Model attribution note and `.gitignore` coverage for all runtime artifacts.

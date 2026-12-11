@@ -8,7 +8,7 @@ per-frame facial landmark detection.
   <https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task>
 - **Model card / documentation:**
   <https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker>
-- **License:** the model is a third-party artifact and is **not** covered by the MIT license of
+- **License:** the model is a third-party artifact and is **not** covered by the GPL v3 license of
   the HELIX source code. Refer to the MediaPipe model documentation and the license terms published
   by Google before redistributing it.
 

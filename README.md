@@ -3,7 +3,7 @@
 **Real-time driver fatigue monitoring with DSP, multi-process safety pipeline, and an offline face-landmark model.**
 
 ![Python](https://img.shields.io/badge/python-3.10--3.12-blue)
-![License: MIT](https://img.shields.io/badge/license-MIT-green)
+![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)
 ![Status](https://img.shields.io/badge/status-research%20prototype-orange)
 
 > **Research prototype — not a medical device and not a certified automotive safety system.**
@@ -473,7 +473,7 @@ HELIX-V11/
 
 ## License
 
-The HELIX source code is released under the MIT License — see [LICENSE](LICENSE).
+The HELIX source code is released under the GNU General Public License v3.0 — see [LICENSE](LICENSE).
 
 The bundled MediaPipe face-landmark model is a third-party artifact and is **not** covered by the
-MIT license. See [models/README.md](models/README.md) for its source and licensing information.
+GPL v3 license. See [models/README.md](models/README.md) for its source and licensing information.
